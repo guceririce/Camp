@@ -1,0 +1,31 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+    <!--  Damit die App die anderen Apps findet und öffnen kann (Android 11 und neuer)  -->
+    <queries>
+        <package android:name="com.tuya.smartlife"/>
+        <package android:name="com.google.android.apps.chromecast.app"/>
+        <package android:name="com.samsung.android.oneconnect"/>
+        <package android:name="com.theswitchbot.switchbot"/>
+        <package android:name="com.smartteam.smartmirror"/>
+        <package android:name="com.sagetech.mirroringapp"/>
+        <package android:name="com.juanvision.eseecloud30"/>
+        <package android:name="com.jooan.qiaoanzhilian.fmr.gp"/>
+        <package android:name="com.rt.mtcamhd"/>
+        <package android:name="com.szelk.ledlamp"/>
+        <package android:name="com.tplink.tether"/>
+    </queries>
+    <application android:allowBackup="true" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:roundIcon="@mipmap/ic_launcher_round" android:supportsRtl="true" android:theme="@style/Theme.Camp">
+        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.Camp" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <receiver android:name=".GeofenceReceiver" android:exported="false"/>
+    </application>
+</manifest>
