@@ -68,7 +68,6 @@ fun CockpitSettingsDialog(
     val thermostat = initialConfig.thermostat
 
     var discoveredDevices by remember { mutableStateOf<List<SwitchBotDevice>>(emptyList()) }
-    var discoveredSbScenes by remember { mutableStateOf<List<SwitchBotScene>>(emptyList()) }
     var isLoadingSb by remember { mutableStateOf(false) }
     var sbDiscoveryStatus by remember { mutableStateOf<String?>(null) }
 
@@ -126,13 +125,13 @@ fun CockpitSettingsDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "SwitchBot & Smart Life Cloud",
+                            text = "SwitchBot Hub & Smart Life",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp
                         )
                         Text(
-                            text = "Lautlose Steuerung im Hintergrund",
+                            text = "Sensor & Szenen im Hintergrund",
                             color = Color(0xFF94A3B8),
                             fontSize = 12.sp
                         )
@@ -152,7 +151,6 @@ fun CockpitSettingsDialog(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Abschnitt 1: SwitchBot Hub
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -201,20 +199,23 @@ fun CockpitSettingsDialog(
                                     scope.launch {
                                         isLoadingSb = true
                                         sbDiscoveryStatus = null
-                                        val res = SwitchBotClient.fetchDevicesAndScenes(token, secret)
+                                        val res =
+                                            SwitchBotClient.fetchDevicesAndScenes(token, secret)
                                         isLoadingSb = false
                                         res.onSuccess { result ->
                                             discoveredDevices = result.devices
-                                            discoveredSbScenes = result.scenes
                                             if (tempDeviceId.isBlank()) {
-                                                val auto = result.devices.firstOrNull { it.isLikelyTemperatureSensor }
-                                                    ?: result.devices.firstOrNull { !it.isInfrared }
+                                                val auto =
+                                                    result.devices.firstOrNull { it.isLikelyTemperatureSensor }
+                                                        ?: result.devices.firstOrNull { !it.isInfrared }
                                                 if (auto != null) {
                                                     tempDeviceId = auto.deviceId
                                                     tempDeviceName = auto.deviceName
                                                 }
                                             }
-                                            sbDiscoveryStatus = "${result.devices.size} Geräte geladen"
+
+                                            sbDiscoveryStatus =
+                                                "${result.devices.count { !it.isInfrared }} Hub-Geräte geladen"
                                         }.onFailure { err ->
                                             sbDiscoveryStatus = "Fehler: ${err.message}"
                                         }
@@ -234,20 +235,20 @@ fun CockpitSettingsDialog(
                                         strokeWidth = 2.dp
                                     )
                                 } else {
-                                    Text("Hub-Geräte laden", fontSize = 13.sp)
+                                    Text("Hub laden", fontSize = 13.sp)
                                 }
                             }
-
                             if (sbDiscoveryStatus != null) {
                                 Text(
                                     text = sbDiscoveryStatus.orEmpty(),
-                                    color = if (sbDiscoveryStatus!!.startsWith("Fehler")) Color(0xFFF87171) else Color(0xFF34D399),
+                                    color = if (sbDiscoveryStatus!!.startsWith("Fehler")) Color(
+                                        0xFFF87171
+                                    ) else Color(0xFF34D399),
                                     fontSize = 11.sp,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                         }
-
                         if (discoveredDevices.any { !it.isInfrared }) {
                             Row(
                                 modifier = Modifier
@@ -263,7 +264,10 @@ fun CockpitSettingsDialog(
                                             tempDeviceName = device.deviceName
                                         },
                                         label = {
-                                            Text("${device.deviceName} (${device.deviceType})", fontSize = 12.sp)
+                                            Text(
+                                                "${device.deviceName} (${device.deviceType})",
+                                                fontSize = 12.sp
+                                            )
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = Color(0xFF0284C7),
@@ -274,18 +278,15 @@ fun CockpitSettingsDialog(
                                 }
                             }
                         }
-
                         OutlinedTextField(
                             value = tempDeviceId,
                             onValueChange = { tempDeviceId = it },
-                            label = { Text("Temperatur Device-ID (z.B. Hub 2 / Meter)") },
+                            label = { Text("Temperatur Device-ID (Hub 2)") },
                             singleLine = true,
                             colors = textFieldColors,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-
-                    // Abschnitt 2: Smart Life Cloud
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -301,11 +302,10 @@ fun CockpitSettingsDialog(
                             fontSize = 14.sp
                         )
                         Text(
-                            text = "iot.tuya.com → Cloud Project (Central Europe) → Smart Life App verknüpfen → Szenen direkt im Hintergrund ausführen (Smart Life öffnet sich nicht).",
+                            text = "tuya.com → Cloud Project (Central Europe) → Smart Life App verknüpfen → Szenen direkt im Hintergrund ausführen.",
                             color = Color(0xFF94A3B8),
                             fontSize = 11.sp
                         )
-
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -325,7 +325,6 @@ fun CockpitSettingsDialog(
                                 )
                             }
                         }
-
                         OutlinedTextField(
                             value = tuyaClientId,
                             onValueChange = { tuyaClientId = it },
@@ -334,7 +333,6 @@ fun CockpitSettingsDialog(
                             colors = textFieldColors,
                             modifier = Modifier.fillMaxWidth()
                         )
-
                         OutlinedTextField(
                             value = tuyaClientSecret,
                             onValueChange = { tuyaClientSecret = it },
@@ -343,7 +341,6 @@ fun CockpitSettingsDialog(
                             colors = textFieldColors,
                             modifier = Modifier.fillMaxWidth()
                         )
-
                         OutlinedTextField(
                             value = tuyaUserOrDeviceId,
                             onValueChange = { tuyaUserOrDeviceId = it },
@@ -352,7 +349,6 @@ fun CockpitSettingsDialog(
                             colors = textFieldColors,
                             modifier = Modifier.fillMaxWidth()
                         )
-
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -374,13 +370,16 @@ fun CockpitSettingsDialog(
                                             tuyaHomeId = result.homeId
                                             discoveredTuyaScenes = result.scenes
                                             val updatedMap = actionsMap.toMutableMap()
-
                                             fun autoBind(slot: ActionSlot, keywords: List<String>) {
                                                 val current = updatedMap[slot] ?: ActionBinding()
                                                 if (current.type == ActionTargetType.SMARTLIFE_CLOUD_SCENE && current.target.isBlank()) {
                                                     val match = result.scenes.firstOrNull { scene ->
                                                         val lower = scene.name.lowercase()
-                                                        lower.contains("heidenfeld") && keywords.any { lower.contains(it) }
+                                                        lower.contains("heidenfeld") && keywords.any {
+                                                            lower.contains(
+                                                                it
+                                                            )
+                                                        }
                                                     } ?: result.scenes.firstOrNull { scene ->
                                                         val lower = scene.name.lowercase()
                                                         keywords.any { lower.contains(it) }
@@ -395,10 +394,13 @@ fun CockpitSettingsDialog(
                                                 }
                                             }
                                             autoBind(ActionSlot.HEIDENFELD_ON, listOf("on", "ein"))
-                                            autoBind(ActionSlot.HEIDENFELD_OFF, listOf("off", "aus"))
+                                            autoBind(
+                                                ActionSlot.HEIDENFELD_OFF,
+                                                listOf("off", "aus")
+                                            )
                                             actionsMap = updatedMap
-
-                                            tuyaDiscoveryStatus = "${result.scenes.size} Smart Life Szenen geladen"
+                                            tuyaDiscoveryStatus =
+                                                "${result.scenes.size} Smart Life Szenen geladen"
                                         }.onFailure { err ->
                                             tuyaDiscoveryStatus = "Fehler: ${err.message}"
                                         }
@@ -421,19 +423,18 @@ fun CockpitSettingsDialog(
                                     Text("Smart Life Szenen laden", fontSize = 13.sp)
                                 }
                             }
-
                             if (tuyaDiscoveryStatus != null) {
                                 Text(
                                     text = tuyaDiscoveryStatus.orEmpty(),
-                                    color = if (tuyaDiscoveryStatus!!.startsWith("Fehler")) Color(0xFFF87171) else Color(0xFF34D399),
+                                    color = if (tuyaDiscoveryStatus!!.startsWith("Fehler")) Color(
+                                        0xFFF87171
+                                    ) else Color(0xFF34D399),
                                     fontSize = 11.sp,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                         }
                     }
-
-                    // Abschnitt 3: Aktionen belegen
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -448,7 +449,6 @@ fun CockpitSettingsDialog(
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
-
                         if (testResultMessage != null) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
@@ -464,348 +464,261 @@ fun CockpitSettingsDialog(
                                 )
                             }
                         }
+                        val baseTypes = listOf(
+                            ActionTargetType.NONE,
+                            ActionTargetType.SMARTLIFE_CLOUD_SCENE,
+                            ActionTargetType.LAUNCH_APP
+                        )
+                        ActionSlot.entries
+                            .filter { it == ActionSlot.HEIDENFELD_ON || it == ActionSlot.HEIDENFELD_OFF }
+                            .forEach { slot ->
 
-                        ActionSlot.entries.forEach { slot ->
-                            val binding = actionsMap[slot] ?: ActionBinding()
-                            val isExpanded = expandedSlot == slot
-
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF18202A))
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
+                                val binding = actionsMap[slot] ?: ActionBinding()
+                                val isExpanded = expandedSlot == slot
+                                val visibleTypes =
+                                    if (binding.type in baseTypes) baseTypes else baseTypes + binding.type
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable {
-                                            expandedSlot = if (isExpanded) null else slot
-                                        },
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFF18202A))
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = slot.titleDe,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 13.sp
-                                        )
-                                        Text(
-                                            text = if (binding.isConfigured) {
-                                                "${binding.type.labelDe}: ${binding.label.ifBlank { binding.target }}"
-                                            } else {
-                                                "Noch keine Szene/Aktion verknüpft"
-                                            },
-                                            color = if (binding.isConfigured) Color(0xFF34D399) else Color(0xFF94A3B8),
-                                            fontSize = 11.sp,
-                                            maxLines = 1
-                                        )
-                                    }
-                                    Text(
-                                        text = if (isExpanded) "▲" else "▼",
-                                        color = Color(0xFF94A3B8),
-                                        fontSize = 12.sp,
-                                        modifier = Modifier.padding(start = 8.dp)
-                                    )
-                                }
-
-                                if (isExpanded) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            .clickable {
+                                                expandedSlot = if (isExpanded) null else slot
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        ActionTargetType.entries.forEach { targetType ->
-                                            FilterChip(
-                                                selected = binding.type == targetType,
-                                                onClick = {
-                                                    val updated = when (targetType) {
-                                                        ActionTargetType.NONE -> ActionBinding()
-                                                        ActionTargetType.SMARTLIFE_CLOUD_SCENE -> binding.copy(
-                                                            type = targetType,
-                                                            commandOrMethod = binding.commandOrMethod.ifBlank { "v1" }
-                                                        )
-                                                        ActionTargetType.WEBHOOK -> binding.copy(
-                                                            type = targetType,
-                                                            commandOrMethod = binding.commandOrMethod.ifBlank { "POST" }
-                                                        )
-                                                        ActionTargetType.SWITCHBOT_DEVICE,
-                                                        ActionTargetType.SWITCHBOT_IR -> binding.copy(
-                                                            type = targetType,
-                                                            commandOrMethod = binding.commandOrMethod.ifBlank { slot.defaultCommand }
-                                                        )
-                                                        ActionTargetType.SWITCHBOT_SCENE -> binding.copy(
-                                                            type = targetType,
-                                                            commandOrMethod = ""
-                                                        )
-                                                        ActionTargetType.LAUNCH_APP -> {
-                                                            val defaultApp = availableApps.firstOrNull()
-                                                            binding.copy(
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = slot.titleDe,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 13.sp
+                                            )
+                                            Text(
+                                                text = if (binding.isConfigured) {
+                                                    "${binding.type.labelDe}: ${binding.label.ifBlank { binding.target }}"
+                                                } else {
+                                                    "Noch keine Szene/Aktion verknüpft"
+                                                },
+                                                color = if (binding.isConfigured) Color(0xFF34D399) else Color(
+                                                    0xFF94A3B8
+                                                ),
+                                                fontSize = 11.sp,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        Text(
+                                            text = if (isExpanded) "▲" else "▼",
+                                            color = Color(0xFF94A3B8),
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.padding(start = 8.dp)
+                                        )
+                                    }
+                                    if (isExpanded) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            visibleTypes.forEach { targetType ->
+                                                FilterChip(
+                                                    selected = binding.type == targetType,
+                                                    onClick = {
+                                                        val updated = when (targetType) {
+                                                            ActionTargetType.NONE -> ActionBinding()
+                                                            ActionTargetType.SMARTLIFE_CLOUD_SCENE -> binding.copy(
                                                                 type = targetType,
-                                                                target = binding.target.ifBlank {
-                                                                    defaultApp?.packageNames?.firstOrNull().orEmpty()
+                                                                commandOrMethod = binding.commandOrMethod.ifBlank { "v1" }
+                                                            )
+
+                                                            ActionTargetType.LAUNCH_APP -> {
+                                                                val defaultApp =
+                                                                    availableApps.firstOrNull()
+                                                                binding.copy(
+                                                                    type = targetType,
+                                                                    target = binding.target.ifBlank {
+                                                                        defaultApp?.packageNames?.firstOrNull()
+                                                                            .orEmpty()
+                                                                    },
+                                                                    label = binding.label.ifBlank { defaultApp?.name.orEmpty() }
+                                                                )
+                                                            }
+
+                                                            else -> binding.copy(type = targetType)
+                                                        }
+                                                        actionsMap = actionsMap + (slot to updated)
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            targetType.labelDe,
+                                                            fontSize = 11.sp
+                                                        )
+                                                    },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = Color(0xFF0284C7),
+                                                        selectedLabelColor = Color.White,
+                                                        labelColor = Color(0xFFCBD5E1)
+                                                    )
+                                                )
+                                            }
+                                        }
+                                        when (binding.type) {
+                                            ActionTargetType.NONE -> Unit
+                                            ActionTargetType.SMARTLIFE_CLOUD_SCENE -> {
+                                                if (discoveredTuyaScenes.isNotEmpty()) {
+                                                    Text(
+                                                        text = "Smart Life Szene auswählen:",
+                                                        color = Color(0xFFCBD5E1),
+                                                        fontSize = 11.sp
+                                                    )
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .horizontalScroll(rememberScrollState()),
+                                                        horizontalArrangement = Arrangement.spacedBy(
+                                                            6.dp
+                                                        )
+                                                    ) {
+                                                        discoveredTuyaScenes.forEach { scene ->
+                                                            FilterChip(
+                                                                selected = binding.target == scene.sceneId,
+                                                                onClick = {
+                                                                    tuyaHomeId = scene.homeId
+                                                                    actionsMap = actionsMap + (
+                                                                            slot to binding.copy(
+                                                                                target = scene.sceneId,
+                                                                                commandOrMethod = if (scene.isV2Rule) "v2" else "v1",
+                                                                                label = scene.name
+                                                                            )
+                                                                            )
                                                                 },
-                                                                label = binding.label.ifBlank { defaultApp?.name.orEmpty() }
+                                                                label = {
+                                                                    Text(
+                                                                        scene.name,
+                                                                        fontSize = 11.sp
+                                                                    )
+                                                                },
+                                                                colors = FilterChipDefaults.filterChipColors(
+                                                                    selectedContainerColor = Color(
+                                                                        0xFF10B981
+                                                                    ),
+                                                                    selectedLabelColor = Color.White,
+                                                                    labelColor = Color(0xFFCBD5E1)
+                                                                )
                                                             )
                                                         }
                                                     }
-                                                    actionsMap = actionsMap + (slot to updated)
-                                                },
-                                                label = { Text(targetType.labelDe, fontSize = 11.sp) },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = Color(0xFF0284C7),
-                                                    selectedLabelColor = Color.White,
-                                                    labelColor = Color(0xFFCBD5E1)
+                                                }
+                                                OutlinedTextField(
+                                                    value = binding.target,
+                                                    onValueChange = { id ->
+                                                        actionsMap =
+                                                            actionsMap + (slot to binding.copy(
+                                                                target = id
+                                                            ))
+                                                    },
+                                                    label = { Text("Smart Life Scene-ID (oder oben laden)") },
+                                                    singleLine = true,
+                                                    colors = textFieldColors,
+                                                    modifier = Modifier.fillMaxWidth()
                                                 )
-                                            )
-                                        }
-                                    }
+                                            }
 
-                                    when (binding.type) {
-                                        ActionTargetType.NONE -> Unit
+                                            ActionTargetType.LAUNCH_APP -> {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .horizontalScroll(rememberScrollState()),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    availableApps.forEach { app ->
+                                                        val pkg =
+                                                            app.packageNames.firstOrNull().orEmpty()
+                                                        FilterChip(
+                                                            selected = binding.target == pkg,
+                                                            onClick = {
+                                                                actionsMap = actionsMap + (
+                                                                        slot to binding.copy(
+                                                                            target = pkg,
+                                                                            label = app.name
+                                                                        )
+                                                                        )
+                                                            },
+                                                            label = {
+                                                                Text(
+                                                                    app.name,
+                                                                    fontSize = 11.sp
+                                                                )
+                                                            },
+                                                            colors = FilterChipDefaults.filterChipColors(
+                                                                selectedContainerColor = Color(
+                                                                    0xFF10B981
+                                                                ),
+                                                                selectedLabelColor = Color.White,
+                                                                labelColor = Color(0xFFCBD5E1)
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                            }
 
-                                        ActionTargetType.SMARTLIFE_CLOUD_SCENE -> {
-                                            if (discoveredTuyaScenes.isNotEmpty()) {
+                                            else -> {
                                                 Text(
-                                                    text = "Smart Life Szene auswählen:",
-                                                    color = Color(0xFFCBD5E1),
+                                                    text = "Veralteter Aktionstyp — oben auf „Smart Life Szene“ oder „Nicht belegt“ umstellen.",
+                                                    color = Color(0xFFFBBF24),
                                                     fontSize = 11.sp
                                                 )
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .horizontalScroll(rememberScrollState()),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    discoveredTuyaScenes.forEach { scene ->
-                                                        FilterChip(
-                                                            selected = binding.target == scene.sceneId,
-                                                            onClick = {
-                                                                tuyaHomeId = scene.homeId
-                                                                actionsMap = actionsMap + (
-                                                                        slot to binding.copy(
-                                                                            target = scene.sceneId,
-                                                                            commandOrMethod = if (scene.isV2Rule) "v2" else "v1",
-                                                                            label = scene.name
-                                                                        )
-                                                                        )
-                                                            },
-                                                            label = { Text(scene.name, fontSize = 11.sp) },
-                                                            colors = FilterChipDefaults.filterChipColors(
-                                                                selectedContainerColor = Color(0xFF10B981),
-                                                                selectedLabelColor = Color.White,
-                                                                labelColor = Color(0xFFCBD5E1)
-                                                            )
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            OutlinedTextField(
-                                                value = binding.target,
-                                                onValueChange = { id ->
-                                                    actionsMap = actionsMap + (slot to binding.copy(target = id))
-                                                },
-                                                label = { Text("Smart Life Scene-ID (oder oben laden)") },
-                                                singleLine = true,
-                                                colors = textFieldColors,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-
-                                        ActionTargetType.WEBHOOK -> {
-                                            OutlinedTextField(
-                                                value = binding.target,
-                                                onValueChange = { url ->
-                                                    actionsMap = actionsMap + (slot to binding.copy(target = url, label = url))
-                                                },
-                                                label = { Text("URL (z.B. http://192.168.1.50/relay/0?turn=on)") },
-                                                singleLine = true,
-                                                colors = textFieldColors,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                listOf("POST", "GET").forEach { method ->
-                                                    FilterChip(
-                                                        selected = binding.commandOrMethod.equals(method, ignoreCase = true),
-                                                        onClick = {
-                                                            actionsMap = actionsMap + (slot to binding.copy(commandOrMethod = method))
-                                                        },
-                                                        label = { Text(method, fontSize = 11.sp) },
-                                                        colors = FilterChipDefaults.filterChipColors(
-                                                            selectedContainerColor = Color(0xFF10B981),
-                                                            selectedLabelColor = Color.White,
-                                                            labelColor = Color(0xFFCBD5E1)
-                                                        )
-                                                    )
-                                                }
                                             }
                                         }
-
-                                        ActionTargetType.SWITCHBOT_DEVICE,
-                                        ActionTargetType.SWITCHBOT_IR -> {
-                                            val wantIr = binding.type == ActionTargetType.SWITCHBOT_IR
-                                            val matching = discoveredDevices.filter { it.isInfrared == wantIr }
-                                            if (matching.isNotEmpty()) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .horizontalScroll(rememberScrollState()),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    matching.forEach { dev ->
-                                                        FilterChip(
-                                                            selected = binding.target == dev.deviceId,
-                                                            onClick = {
-                                                                actionsMap = actionsMap + (
-                                                                        slot to binding.copy(
-                                                                            target = dev.deviceId,
-                                                                            label = dev.deviceName
-                                                                        )
-                                                                        )
-                                                            },
-                                                            label = { Text(dev.deviceName, fontSize = 11.sp) },
-                                                            colors = FilterChipDefaults.filterChipColors(
-                                                                selectedContainerColor = Color(0xFF10B981),
-                                                                selectedLabelColor = Color.White,
-                                                                labelColor = Color(0xFFCBD5E1)
-                                                            )
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            OutlinedTextField(
-                                                value = binding.target,
-                                                onValueChange = { id ->
-                                                    actionsMap = actionsMap + (slot to binding.copy(target = id))
-                                                },
-                                                label = { Text("SwitchBot Device-ID") },
-                                                singleLine = true,
-                                                colors = textFieldColors,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                            OutlinedTextField(
-                                                value = binding.commandOrMethod,
-                                                onValueChange = { cmd ->
-                                                    actionsMap = actionsMap + (slot to binding.copy(commandOrMethod = cmd))
-                                                },
-                                                label = { Text("Befehl (z.B. turnOn, turnOff, press)") },
-                                                singleLine = true,
-                                                colors = textFieldColors,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-
-                                        ActionTargetType.SWITCHBOT_SCENE -> {
-                                            if (discoveredSbScenes.isNotEmpty()) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .horizontalScroll(rememberScrollState()),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    discoveredSbScenes.forEach { scene ->
-                                                        FilterChip(
-                                                            selected = binding.target == scene.sceneId,
-                                                            onClick = {
-                                                                actionsMap = actionsMap + (
-                                                                        slot to binding.copy(
-                                                                            target = scene.sceneId,
-                                                                            label = scene.sceneName
-                                                                        )
-                                                                        )
-                                                            },
-                                                            label = { Text(scene.sceneName, fontSize = 11.sp) },
-                                                            colors = FilterChipDefaults.filterChipColors(
-                                                                selectedContainerColor = Color(0xFF10B981),
-                                                                selectedLabelColor = Color.White,
-                                                                labelColor = Color(0xFFCBD5E1)
-                                                            )
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            OutlinedTextField(
-                                                value = binding.target,
-                                                onValueChange = { id ->
-                                                    actionsMap = actionsMap + (slot to binding.copy(target = id))
-                                                },
-                                                label = { Text("SwitchBot Scene-ID") },
-                                                singleLine = true,
-                                                colors = textFieldColors,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-
-                                        ActionTargetType.LAUNCH_APP -> {
+                                        if (binding.isConfigured) {
                                             Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .horizontalScroll(rememberScrollState()),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.End
                                             ) {
-                                                availableApps.forEach { app ->
-                                                    val pkg = app.packageNames.firstOrNull().orEmpty()
-                                                    FilterChip(
-                                                        selected = binding.target == pkg,
-                                                        onClick = {
-                                                            actionsMap = actionsMap + (
-                                                                    slot to binding.copy(
-                                                                        target = pkg,
-                                                                        label = app.name
-                                                                    )
-                                                                    )
-                                                        },
-                                                        label = { Text(app.name, fontSize = 11.sp) },
-                                                        colors = FilterChipDefaults.filterChipColors(
-                                                            selectedContainerColor = Color(0xFF10B981),
-                                                            selectedLabelColor = Color.White,
-                                                            labelColor = Color(0xFFCBD5E1)
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            isTestingSlot = slot
+                                                            testResultMessage = onTestAction(
+                                                                slot,
+                                                                binding,
+                                                                currentDraftConfig()
+                                                            )
+                                                            isTestingSlot = null
+                                                        }
+                                                    },
+                                                    enabled = isTestingSlot == null,
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    if (isTestingSlot == slot) {
+                                                        CircularProgressIndicator(
+                                                            modifier = Modifier.size(14.dp),
+                                                            strokeWidth = 2.dp
                                                         )
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    if (binding.isConfigured) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.End
-                                        ) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        isTestingSlot = slot
-                                                        testResultMessage = onTestAction(slot, binding, currentDraftConfig())
-                                                        isTestingSlot = null
+                                                    } else {
+                                                        Text(
+                                                            "Aktion testen",
+                                                            color = Color(0xFF38BDF8),
+                                                            fontSize = 12.sp
+                                                        )
                                                     }
-                                                },
-                                                enabled = isTestingSlot == null,
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                if (isTestingSlot == slot) {
-                                                    CircularProgressIndicator(
-                                                        modifier = Modifier.size(14.dp),
-                                                        strokeWidth = 2.dp
-                                                    )
-                                                } else {
-                                                    Text("Aktion testen", color = Color(0xFF38BDF8), fontSize = 12.sp)
                                                 }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
                     }
                 }
-
                 HorizontalDivider(color = Color(0xFF243040))
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

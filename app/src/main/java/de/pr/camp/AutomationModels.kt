@@ -1,67 +1,155 @@
 package de.pr.camp
 
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
 
-enum class TriggerType { TIME, GEOFENCE_ENTER, GEOFENCE_EXIT }
+enum class TriggerType {
+    TIME,
+    SUNRISE,
+    SUNSET,
+    GEOFENCE_ENTER,
+    GEOFENCE_EXIT
+}
 
-/** Eine Regel: wann (Trigger) und welche Aktionen. */
+data class DeviceRuleAction(
+    val deviceId: String,
+    val deviceName: String,
+    val switchCode: String,
+    val turnOn: Boolean
+)
+
 data class Rule(
     val id: String,
     val name: String,
-    val enabled: Boolean = true,
-    val trigger: TriggerType = TriggerType.TIME,
-    val hour: Int = 18,
-    val minute: Int = 0,
-    val days: Set<DayOfWeek> = DayOfWeek.values().toSet(),
-    val actions: List<ActionSlot> = emptyList()
+    val enabled: Boolean,
+    val trigger: TriggerType,
+    val hour: Int,
+    val minute: Int,
+    val days: Set<DayOfWeek>,
+    val actions: List<ActionSlot>,
+    val sunOffsetMinutes: Int = 0,
+    val deviceActions: List<DeviceRuleAction> = emptyList(),
+    val endHour: Int? = null,
+    val endMinute: Int? = null,
+    val startDate: String = "",
+    val endDate: String = ""
 )
 
 object RuleStore {
     private const val PREFS = "camp_rules"
-    private const val KEY = "rules"
+    private const val KEY = "list"
 
     fun load(context: Context): List<Rule> {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val arr = runCatching { JSONArray(prefs.getString(KEY, "[]") ?: "[]") }.getOrDefault(JSONArray())
-        return (0 until arr.length()).mapNotNull { i ->
-            runCatching { fromJson(arr.getJSONObject(i)) }.getOrNull()
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY, "[]") ?: "[]"
+        val arr = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val trigger = runCatching {
+                    TriggerType.valueOf(o.optString("trigger", "TIME"))
+                }.getOrDefault(TriggerType.TIME)
+
+                val daysArr = o.optJSONArray("days") ?: JSONArray()
+                val days = buildSet {
+                    for (d in 0 until daysArr.length()) {
+                        runCatching { DayOfWeek.of(daysArr.getInt(d)) }.getOrNull()?.let(::add)
+                    }
+                }.ifEmpty { DayOfWeek.entries.toSet() }
+
+                val actionsArr = o.optJSONArray("actions") ?: JSONArray()
+                val actions = buildList {
+                    for (a in 0 until actionsArr.length()) {
+                        runCatching { ActionSlot.valueOf(actionsArr.getString(a)) }
+                            .getOrNull()?.let(::add)
+                    }
+                }
+
+                val devArr = o.optJSONArray("deviceActions") ?: JSONArray()
+                val devActions = buildList {
+                    for (d in 0 until devArr.length()) {
+                        val item = devArr.optJSONObject(d) ?: continue
+                        val id = item.optString("deviceId")
+                        if (id.isBlank()) continue
+                        add(
+                            DeviceRuleAction(
+                                deviceId = id,
+                                deviceName = item.optString("deviceName", "Gerät"),
+                                switchCode = item.optString("switchCode", "switch_1"),
+                                turnOn = item.optBoolean("turnOn", true)
+                            )
+                        )
+                    }
+                }
+
+                val endHour = if (o.has("endHour") && !o.isNull("endHour")) o.optInt("endHour") else null
+                val endMinute = if (o.has("endMinute") && !o.isNull("endMinute")) o.optInt("endMinute") else null
+
+                add(
+                    Rule(
+                        id = o.optString("id"),
+                        name = o.optString("name", "Regel"),
+                        enabled = o.optBoolean("enabled", true),
+                        trigger = trigger,
+                        hour = o.optInt("hour", 18),
+                        minute = o.optInt("minute", 0),
+                        days = days,
+                        actions = actions,
+                        sunOffsetMinutes = o.optInt("sunOffsetMinutes", 0),
+                        deviceActions = devActions,
+                        endHour = endHour,
+                        endMinute = endMinute,
+                        startDate = o.optString("startDate", ""),
+                        endDate = o.optString("endDate", "")
+                    )
+                )
+            }
         }
     }
 
-    fun save(context: Context, rules: List<Rule>) {
+    fun save(context: Context, list: List<Rule>) {
         val arr = JSONArray()
-        rules.forEach { arr.put(toJson(it)) }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY, arr.toString())
-            .apply()
-    }
-
-    private fun toJson(r: Rule): JSONObject = JSONObject()
-        .put("id", r.id)
-        .put("name", r.name)
-        .put("enabled", r.enabled)
-        .put("trigger", r.trigger.name)
-        .put("hour", r.hour)
-        .put("minute", r.minute)
-        .put("days", JSONArray(r.days.map { it.name }))
-        .put("actions", JSONArray(r.actions.map { it.name }))
-
-    private fun fromJson(o: JSONObject): Rule {
-        val daysArr = o.optJSONArray("days") ?: JSONArray()
-        val actionsArr = o.optJSONArray("actions") ?: JSONArray()
-        return Rule(
-            id = o.getString("id"),
-            name = o.optString("name", "Regel"),
-            enabled = o.optBoolean("enabled", true),
-            trigger = TriggerType.valueOf(o.optString("trigger", TriggerType.TIME.name)),
-            hour = o.optInt("hour", 18),
-            minute = o.optInt("minute", 0),
-            days = (0 until daysArr.length()).map { DayOfWeek.valueOf(daysArr.getString(it)) }.toSet(),
-            actions = (0 until actionsArr.length()).map { ActionSlot.valueOf(actionsArr.getString(it)) }
-        )
+        list.forEach { r ->
+            val daysArr = JSONArray().apply {
+                r.days.sortedBy { it.value }.forEach { put(it.value) }
+            }
+            val actionsArr = JSONArray().apply {
+                r.actions.forEach { put(it.name) }
+            }
+            val devArr = JSONArray().apply {
+                r.deviceActions.forEach { d ->
+                    put(
+                        JSONObject()
+                            .put("deviceId", d.deviceId)
+                            .put("deviceName", d.deviceName)
+                            .put("switchCode", d.switchCode)
+                            .put("turnOn", d.turnOn)
+                    )
+                }
+            }
+            val obj = JSONObject()
+                .put("id", r.id)
+                .put("name", r.name)
+                .put("enabled", r.enabled)
+                .put("trigger", r.trigger.name)
+                .put("hour", r.hour)
+                .put("minute", r.minute)
+                .put("days", daysArr)
+                .put("actions", actionsArr)
+                .put("sunOffsetMinutes", r.sunOffsetMinutes)
+                .put("deviceActions", devArr)
+                .put("startDate", r.startDate)
+                .put("endDate", r.endDate)
+            if (r.endHour != null && r.endMinute != null) {
+                obj.put("endHour", r.endHour).put("endMinute", r.endMinute)
+            }
+            arr.put(obj)
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString(KEY, arr.toString())
+        }
     }
 }

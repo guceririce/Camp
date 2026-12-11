@@ -1,5 +1,6 @@
 package de.pr.camp
 
+
 import android.content.Context
 import android.os.Bundle
 import android.widget.Toast
@@ -10,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,17 +40,18 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -58,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,8 +82,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
@@ -91,30 +93,30 @@ class MainActivity : ComponentActivity() {
         AppNotifier.createChannel(this)
         AppNotifier.requestPermissionIfNeeded(this)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT
+            ), navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT
+            )
         )
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         setContent {
             AppRoot()
         }
     }
+
 }
+
 
 enum class Screen { COCKPIT, RULES, SETTINGS }
 enum class SmartThingsTab { HOME, DEVICES, ROUTINES, MENU }
 
 enum class ControlActionType {
-    HEIDENFELD_ON,
-    HEIDENFELD_OFF,
-    INNER_LIGHT,
-    OUTER_LIGHT
+    HEIDENFELD_ON, HEIDENFELD_OFF, INNER_LIGHT, OUTER_LIGHT
 }
 
 data class SmartAppItem(
-    val name: String,
-    val roleDe: String,
-    val packageNames: List<String>,
-    val accent: Color
+    val name: String, val roleDe: String, val packageNames: List<String>, val accent: Color
 )
 
 @Composable
@@ -142,8 +144,8 @@ fun AppRoot() {
                 isDark = isDark,
                 onCycleThemeMode = cycleThemeMode,
                 onOpenRules = { screen = Screen.RULES },
-                onOpenSettings = { screen = Screen.SETTINGS }
-            )
+                onOpenSettings = { screen = Screen.SETTINGS })
+
             Screen.RULES -> RulesScreen(onBack = { screen = Screen.COCKPIT })
             Screen.SETTINGS -> SettingsScreen(
                 themeMode = themeMode,
@@ -156,12 +158,12 @@ fun AppRoot() {
                     lang = code
                     AppSettings.setLanguage(context, code)
                 },
-                onBack = { screen = Screen.COCKPIT }
-            )
+                onBack = { screen = Screen.COCKPIT })
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CockpitScreen(
     isDark: Boolean,
@@ -173,6 +175,7 @@ fun CockpitScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val en = LocalAppLang.current == "en"
+    val tiles = LocalTileTokens.current
 
     fun l(de: String, eng: String): String = if (en) eng else de
 
@@ -180,6 +183,7 @@ fun CockpitScreen(
     var config by remember { mutableStateOf(CockpitConfigStore.load(context)) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showLog by remember { mutableStateOf(false) }
+    var show3DSheet by remember { mutableStateOf(false) }
 
     var tempReading by remember {
         mutableStateOf(CockpitConfigStore.loadCachedTemperature(context, config.tempDeviceName))
@@ -191,19 +195,51 @@ fun CockpitScreen(
     var outerLightOn by remember { mutableStateOf(false) }
     var heidenfeldOn by remember { mutableStateOf(false) }
     var lastActionFeedback by remember { mutableStateOf<String?>(null) }
+    var modeState by remember { mutableStateOf(CampModeStore.current(context)) }
+    var nightWindow by remember { mutableStateOf(CampModeStore.loadNightWindow(context)) }
 
-    val apps = remember {
+
+    val apps = remember(tiles.warmAccent) {
         listOf(
-            SmartAppItem("SmartLife", "Heidenfeld IR/RF", listOf("com.tuya.smartlife"), SmartThingsVivid.Blue),
-            SmartAppItem("Google Home", "Hub & Szenen", listOf("com.google.android.apps.chromecast.app"), SmartThingsVivid.Emerald),
-            SmartAppItem("SmartThings", "Smarthome", listOf("com.samsung.android.oneconnect"), SmartThingsVivid.Cyan),
-            SmartAppItem("SwitchBot", "Schalter & Bot", listOf("com.theswitchbot.switchbot"), SmartThingsVivid.Coral),
-            SmartAppItem("WiseMirror", "Spiegel-App", listOf("com.smartteam.smartmirror", "com.sagetech.mirroringapp"), SmartThingsVivid.Violet),
-            SmartAppItem("EseeCloud", "Kamera Außen", listOf("com.juanvision.eseecloud30"), SmartThingsVivid.BlueBright),
-            SmartAppItem("cam720", "Kamera Innen/Hof", listOf("com.jooan.qiaoanzhilian.fmr.gp"), SmartThingsVivid.Violet),
-            SmartAppItem("MTCam HD", "Rückfahrkamera", listOf("com.rt.mtcamhd"), SmartThingsVivid.Cyan),
-            SmartAppItem("LotusLamp X", "LED Streifen", listOf("com.szelk.ledlamp"), SmartThingsVivid.Amber),
-            SmartAppItem("Tether", "Wohnwagen WLAN", listOf("com.tplink.tether"), SmartThingsVivid.Emerald)
+            SmartAppItem(
+                "SmartLife", "Heidenfeld IR/RF", listOf("com.tuya.smartlife"), SmartThingsVivid.Blue
+            ), SmartAppItem(
+                "Google Home",
+                "Hub & Szenen",
+                listOf("com.google.android.apps.chromecast.app"),
+                SmartThingsVivid.Emerald
+            ), SmartAppItem(
+                "SmartThings",
+                "Smarthome",
+                listOf("com.samsung.android.oneconnect"),
+                SmartThingsVivid.Cyan
+            ), SmartAppItem(
+                "SwitchBot",
+                "Schalter & Bot",
+                listOf("com.theswitchbot.switchbot"),
+                SmartThingsVivid.Coral
+            ), SmartAppItem(
+                "WiseMirror",
+                "Spiegel-App",
+                listOf("com.smartteam.smartmirror", "com.sagetech.mirroringapp"),
+                SmartThingsVivid.Violet
+            ), SmartAppItem(
+                "EseeCloud",
+                "Kamera Außen",
+                listOf("com.juanvision.eseecloud30"),
+                SmartThingsVivid.BlueBright
+            ), SmartAppItem(
+                "cam720",
+                "Kamera Innen/Hof",
+                listOf("com.jooan.qiaoanzhilian.fmr.gp"),
+                SmartThingsVivid.Violet
+            ), SmartAppItem(
+                "MTCam HD", "Rückfahrkamera", listOf("com.rt.mtcamhd"), SmartThingsVivid.Cyan
+            ), SmartAppItem(
+                "LotusLamp X", "LED Streifen", listOf("com.szelk.ledlamp"), tiles.warmAccent
+            ), SmartAppItem(
+                "Tether", "Wohnwagen WLAN", listOf("com.tplink.tether"), SmartThingsVivid.Emerald
+            )
         )
     }
 
@@ -217,29 +253,33 @@ fun CockpitScreen(
                 heidenfeldOn = true
                 ActionSlot.HEIDENFELD_ON
             }
+
             ControlActionType.HEIDENFELD_OFF -> {
                 heidenfeldOn = false
                 ActionSlot.HEIDENFELD_OFF
             }
+
             ControlActionType.INNER_LIGHT -> {
                 innerLightOn = !innerLightOn
                 if (innerLightOn) ActionSlot.INNER_LIGHT_ON else ActionSlot.INNER_LIGHT_OFF
             }
+
             ControlActionType.OUTER_LIGHT -> {
                 outerLightOn = !outerLightOn
+
                 if (outerLightOn) ActionSlot.OUTER_LIGHT_ON else ActionSlot.OUTER_LIGHT_OFF
             }
         }
-
         val binding = config.actions[slot] ?: ActionBinding()
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             if (!binding.isConfigured) {
-                lastActionFeedback = "${slot.titleDe}: " + l("keine Aktion hinterlegt", "no action set")
+                lastActionFeedback =
+                    "${slot.titleDe}: " + l("keine Aktion hinterlegt", "no action set")
                 val res = snackbarHostState.showSnackbar(
-                    message = "${slot.titleDe}: " + l("Noch keine Aktion belegt", "No action assigned yet"),
-                    actionLabel = l("Einrichten", "Set up"),
-                    duration = SnackbarDuration.Short
+                    message = "${slot.titleDe}: " + l(
+                        "Noch keine Aktion belegt", "No action assigned yet"
+                    ), actionLabel = l("Einrichten", "Set up"), duration = SnackbarDuration.Short
                 )
                 if (res == SnackbarResult.ActionPerformed) {
                     showSettingsDialog = true
@@ -257,8 +297,7 @@ fun CockpitScreen(
                     AppLog.add(context, "Manuell", "${slot.titleDe}: $errMsg", ok = false)
                     AppNotifier.show(context, "Cockpit", "${slot.titleDe}: $errMsg")
                     snackbarHostState.showSnackbar(
-                        message = "${slot.titleDe}: $errMsg",
-                        duration = SnackbarDuration.Short
+                        message = "${slot.titleDe}: $errMsg", duration = SnackbarDuration.Short
                     )
                 }
             }
@@ -283,7 +322,8 @@ fun CockpitScreen(
             tempReading = reading
             CockpitConfigStore.saveCachedTemperature(context, reading)
         }.onFailure { err ->
-            tempError = err.message ?: l("SwitchBot Abruf fehlgeschlagen", "SwitchBot request failed")
+            tempError =
+                err.message ?: l("SwitchBot Abruf fehlgeschlagen", "SwitchBot request failed")
         }
     }
 
@@ -292,7 +332,6 @@ fun CockpitScreen(
         config = updatedConfig
         CockpitConfigStore.save(context, updatedConfig)
     }
-
     LaunchedEffect(config.switchBotToken, config.switchBotSecret, config.tempDeviceId) {
         if (config.isTemperatureConfigured) {
             while (true) {
@@ -301,39 +340,33 @@ fun CockpitScreen(
             }
         }
     }
-
-    // Dunkelmodus bleibt wie gehabt; Hellmodus nutzt einen transparenten Hintergrund
     val screenModifier = if (isDark) {
-        val darkBrush = if (activeTab == SmartThingsTab.DEVICES || activeTab == SmartThingsTab.ROUTINES) {
-            Brush.verticalGradient(
-                colors = listOf(Color(0xFF1F383D), Color(0xFF15242A), Color(0xFF0B1015))
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(Color(0xFF0C1219), Color(0xFF070A0E), Color(0xFF090D12))
-            )
-        }
+        val darkBrush =
+            if (activeTab == SmartThingsTab.DEVICES || activeTab == SmartThingsTab.ROUTINES) {
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF192B32), Color(0xFF101920), SmartThingsVivid.DarkBg)
+                )
+            } else {
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF0E151D), SmartThingsVivid.DarkBg)
+                )
+            }
         Modifier.background(darkBrush)
     } else {
-        Modifier.background(Color.Transparent)
-    }
+        Modifier.background(Color.Black.copy(alpha = 0.08f))
 
-    val cardBg = if (isDark) SmartThingsVivid.DarkCard else SmartThingsVivid.LightCard
-    val activeCardBg = if (isDark) SmartThingsVivid.DarkCardActive else SmartThingsVivid.LightCardActive
+    }
+    val cardBg = tiles.cardOff
+    val activeCardBg = tiles.cardOn
     val textMain = MaterialTheme.colorScheme.onSurface
     val textSub = MaterialTheme.colorScheme.onSurfaceVariant
-
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             VividBottomNavBar(
-                activeTab = activeTab,
-                isDark = isDark,
-                en = en,
-                onSelect = { activeTab = it }
-            )
+                activeTab = activeTab, isDark = isDark, en = en, onSelect = { activeTab = it })
         },
         modifier = Modifier
             .fillMaxSize()
@@ -350,185 +383,165 @@ fun CockpitScreen(
             item {
                 VividTopBar(
                     title = l("Wohnwagen", "Caravan"),
-                    isDark = isDark,
+                    onTitleClick = { show3DSheet = true },
                     onAddClick = { showSettingsDialog = true },
                     onSettingsClick = onOpenSettings
                 )
             }
-
             when (activeTab) {
                 SmartThingsTab.HOME -> {
                     item {
+                        val (activeMode, isManualMode) = modeState
+                        val modeAccent = when (activeMode) {
+                            CampMode.HOME -> SmartThingsVivid.Emerald
+                            CampMode.AWAY -> SmartThingsVivid.BlueBright
+                            CampMode.NIGHT -> SmartThingsVivid.Violet
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = cardBg,
-                                border = BorderStroke(1.dp, SmartThingsVivid.Amber.copy(alpha = 0.45f)),
-                                modifier = Modifier.clickable {
-                                    if (config.isTemperatureConfigured) {
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        )
+                        {
+                            StatusBarPill(
+                                modifier = Modifier.weight(1f),
+                                label = tempReading?.let {
+                                    String.format(Locale.GERMANY, "%.1f °C", it.temperatureCelsius)
+                                } ?: "--,- °C",
+                                sublabel = tempReading?.humidity?.let { "$it%" } ?: l(
+                                    "Sensor",
+                                    "Sensor"
+                                ),
+                                accent = tiles.warmAccent,
+                                cardBg = cardBg,
+                                isLoading = isRefreshingTemp,
+                                onClick = {
+                                    if (config.isTemperatureConfigured && !isRefreshingTemp) {
                                         scope.launch { refreshTemperature() }
-                                    } else {
-                                        showSettingsDialog = true
                                     }
                                 }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .clip(CircleShape)
-                                            .background(SmartThingsVivid.Amber.copy(alpha = 0.2f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Thermostat,
-                                            contentDescription = null,
-                                            tint = SmartThingsVivid.Amber,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = tempReading?.let {
-                                            String.format(Locale.GERMANY, "%.1f°C", it.temperatureCelsius)
-                                        } ?: "--,-°C",
-                                        color = textMain,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
-                                    )
-                                    tempReading?.humidity?.let { hum ->
-                                        Text(
-                                            text = "$hum%",
-                                            color = SmartThingsVivid.Cyan,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.sp
-                                        )
-                                    }
-                                }
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                VividStatusPill(
-                                    label = if (heidenfeldOn) l("Heizung AN", "Heater ON") else l("Heizung AUS", "Heater OFF"),
-                                    accent = if (heidenfeldOn) SmartThingsVivid.Coral else SmartThingsVivid.BlueBright,
-                                    containerColor = cardBg
-                                )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = cardBg,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clickable {
-                                            if (config.isTemperatureConfigured) {
-                                                scope.launch { refreshTemperature() }
-                                            } else {
-                                                showSettingsDialog = true
-                                            }
-                                        }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        if (isRefreshingTemp) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                                color = SmartThingsVivid.BlueBright
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Refresh,
-                                                contentDescription = null,
-                                                tint = SmartThingsVivid.BlueBright,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = cardBg,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Site3DView(
-                                    solids = campSolids(),
-                                    hotspots = campHotspots(heidenfeldOn, innerLightOn, outerLightOn),
-                                    onHotspotTap = { id ->
-                                        when (id) {
-                                            "heidenfeld" -> applyAction(
-                                                if (heidenfeldOn) ControlActionType.HEIDENFELD_OFF else ControlActionType.HEIDENFELD_ON
-                                            )
-                                            "inner_light" -> applyAction(ControlActionType.INNER_LIGHT)
-                                            "outer_light" -> applyAction(ControlActionType.OUTER_LIGHT)
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            VividMetricCard(
-                                modifier = Modifier.weight(1f),
-                                title = l("Maße & Gewicht", "Size & weight"),
-                                badge = "7,12 m",
-                                lines = listOf(
-                                    l("2,32 m B × 2,57 m H", "2.32 m W × 2.57 m H"),
-                                    l("Zul. Gesamt: 1.500 kg", "Max. weight: 1,500 kg")
-                                ),
-                                icon = Icons.Rounded.Straighten,
-                                accent = SmartThingsVivid.BlueBright,
-                                containerColor = cardBg,
-                                titleColor = textMain,
-                                subColor = textSub
                             )
-                            VividMetricCard(
+                            StatusBarPill(
                                 modifier = Modifier.weight(1f),
-                                title = l("Elektrik & Strom", "Electrics & power"),
-                                badge = "100 Ah",
-                                lines = listOf(
-                                    "LiFePO4 • 200 W Solar",
-                                    l("1000 W WR • 230 V / 16 A", "1000 W Inv • 230 V / 16 A")
-                                ),
-                                icon = Icons.Rounded.Bolt,
-                                accent = SmartThingsVivid.Amber,
-                                containerColor = cardBg,
-                                titleColor = textMain,
-                                subColor = textSub
+                                label = l("Heizung", "Heater"),
+                                sublabel = if (heidenfeldOn) l("An", "On") else l("Aus", "Off"),
+                                accent = if (heidenfeldOn) SmartThingsVivid.Coral else SmartThingsVivid.BlueBright,
+                                cardBg = cardBg,
+                                onClick = {
+                                    applyAction(
+                                        if (heidenfeldOn) ControlActionType.HEIDENFELD_OFF else ControlActionType.HEIDENFELD_ON
+                                    )
+                                }
+                            )
+                            StatusBarPill(
+                                modifier = Modifier.weight(1f),
+                                label = activeMode.labelDe,
+                                sublabel = if (isManualMode) l("Manuell", "Manual") else "Auto",
+                                accent = modeAccent,
+                                cardBg = cardBg,
+                                onClick = {
+                                    val next = activeMode.next()
+                                    CampModeStore.setManual(context, next)
+                                    modeState = CampModeStore.current(context)
+                                },
+                                onLongClick = {
+                                    CampModeStore.clearManual(context)
+                                    modeState = CampModeStore.current(context)
+                                }
                             )
                         }
                     }
 
                     item {
                         Text(
-                            text = l("Kameras & WiseMirror", "Cameras & WiseMirror"),
+                            text = l("Favoriten", "Favorites"),
+                            style = MaterialTheme.typography.titleMedium,
                             color = textMain,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                    }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            VividDeviceCard(
+                                modifier = Modifier.weight(1f),
+                                title = "Hub 2 Sensor",
+                                status = tempReading?.let {
+                                    val h = it.humidity?.let { hum -> " • $hum%" } ?: ""
+                                    String.format(
+                                        Locale.GERMANY, "%.1f °C%s", it.temperatureCelsius, h
+                                    )
+                                } ?: (tempError ?: l("Einrichten", "Set up")),
+                                isActive = tempReading != null,
+                                icon = Icons.Rounded.Thermostat,
+                                accent = SmartThingsVivid.Cyan,
+                                cardBg = cardBg,
+                                activeCardBg = activeCardBg,
+                                titleColor = textMain,
+                                subColor = textSub,
+                                onClick = {
+                                    if (config.isTemperatureConfigured) {
+                                        scope.launch { refreshTemperature() }
+                                    } else {
+                                        showSettingsDialog = true
+                                    }
+                                })
+                            val toggleHeidenfeld = {
+                                applyAction(
+                                    if (heidenfeldOn) ControlActionType.HEIDENFELD_OFF else ControlActionType.HEIDENFELD_ON
+                                )
+                            }
+                            VividDeviceCard(
+                                modifier = Modifier.weight(1f),
+                                title = "Heidenfeld HF110",
+                                status = if (heidenfeldOn) l("An", "On") else l("Aus", "Off"),
+                                isActive = heidenfeldOn,
+                                icon = Icons.Rounded.WbSunny,
+                                accent = SmartThingsVivid.Coral,
+                                cardBg = cardBg,
+                                activeCardBg = activeCardBg,
+                                titleColor = textMain,
+                                subColor = textSub,
+                                onToggle = toggleHeidenfeld,
+                                onClick = toggleHeidenfeld
+                            )
+                        }
+                    }
+                    item {
+                        SmartDevicesCard(
+                            config = config,
+                            card = cardBg,
+                            txt = textMain,
+                            sub = textSub,
+                            accent = SmartThingsVivid.BlueBright
+                        )
+                    }
+
+                    item {
+                        PowerMeterCard(
+                            config = config,
+                            card = cardBg,
+                            txt = textMain,
+                            sub = textSub,
+                            accent = SmartThingsVivid.BlueBright
+                        )
+                    }
+                    item {
+                        Text(
+                            text = l("Kameras & WiseMirror", "Cameras & WiseMirror"),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = textMain,
                             modifier = Modifier.padding(start = 4.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(camAndMirror) { itemApp ->
                                 VividAppCard(app = itemApp, cardBg = cardBg, subColor = textSub) {
-                                    openFirstInstalledApp(context, itemApp.packageNames, itemApp.name)
+                                    openFirstInstalledApp(
+                                        context, itemApp.packageNames, itemApp.name
+                                    )
                                 }
                             }
                         }
@@ -539,9 +552,8 @@ fun CockpitScreen(
                     item {
                         Text(
                             text = l("Wohnraum & Klima", "Living area & climate"),
+                            style = MaterialTheme.typography.titleMedium,
                             color = textMain,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 4.dp)
                         )
                     }
@@ -556,7 +568,12 @@ fun CockpitScreen(
                                 title = "Hub 2 Sensor",
                                 status = tempReading?.let {
                                     val h = it.humidity?.let { hum -> " • $hum%" } ?: ""
-                                    String.format(Locale.GERMANY, "%.1f °C%s", it.temperatureCelsius, h)
+                                    String.format(
+                                        Locale.GERMANY,
+                                        "%.1f °C%s",
+                                        it.temperatureCelsius,
+                                        h
+                                    )
                                 } ?: (tempError ?: l("Einrichten", "Set up")),
                                 isActive = tempReading != null,
                                 icon = Icons.Rounded.Thermostat,
@@ -573,10 +590,15 @@ fun CockpitScreen(
                                     }
                                 }
                             )
+                            val toggleHeidenfeld = {
+                                applyAction(
+                                    if (heidenfeldOn) ControlActionType.HEIDENFELD_OFF else ControlActionType.HEIDENFELD_ON
+                                )
+                            }
                             VividDeviceCard(
                                 modifier = Modifier.weight(1f),
                                 title = "Heidenfeld HF110",
-                                status = if (heidenfeldOn) l("Eingeschaltet", "On") else l("Ausgeschaltet", "Off"),
+                                status = if (heidenfeldOn) l("An", "On") else l("Aus", "Off"),
                                 isActive = heidenfeldOn,
                                 icon = Icons.Rounded.WbSunny,
                                 accent = SmartThingsVivid.Coral,
@@ -584,45 +606,8 @@ fun CockpitScreen(
                                 activeCardBg = activeCardBg,
                                 titleColor = textMain,
                                 subColor = textSub,
-                                onClick = {
-                                    applyAction(
-                                        if (heidenfeldOn) ControlActionType.HEIDENFELD_OFF else ControlActionType.HEIDENFELD_ON
-                                    )
-                                }
-                            )
-                        }
-                    }
-
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            VividDeviceCard(
-                                modifier = Modifier.weight(1f),
-                                title = l("Innenlicht", "Inner light"),
-                                status = if (innerLightOn) l("Eingeschaltet", "On") else l("Ausgeschaltet", "Off"),
-                                isActive = innerLightOn,
-                                icon = Icons.Rounded.Lightbulb,
-                                accent = SmartThingsVivid.Amber,
-                                cardBg = cardBg,
-                                activeCardBg = activeCardBg,
-                                titleColor = textMain,
-                                subColor = textSub,
-                                onClick = { applyAction(ControlActionType.INNER_LIGHT) }
-                            )
-                            VividDeviceCard(
-                                modifier = Modifier.weight(1f),
-                                title = l("Außenlicht", "Outer light"),
-                                status = if (outerLightOn) l("Eingeschaltet", "On") else l("Ausgeschaltet", "Off"),
-                                isActive = outerLightOn,
-                                icon = Icons.Rounded.NightlightRound,
-                                accent = SmartThingsVivid.Violet,
-                                cardBg = cardBg,
-                                activeCardBg = activeCardBg,
-                                titleColor = textMain,
-                                subColor = textSub,
-                                onClick = { applyAction(ControlActionType.OUTER_LIGHT) }
+                                onToggle = toggleHeidenfeld,
+                                onClick = toggleHeidenfeld
                             )
                         }
                     }
@@ -638,6 +623,16 @@ fun CockpitScreen(
                     }
 
                     item {
+                        PowerMeterCard(
+                            config = config,
+                            card = cardBg,
+                            txt = textMain,
+                            sub = textSub,
+                            accent = SmartThingsVivid.BlueBright
+                        )
+                    }
+
+                    item {
                         SmartDevicesCard(
                             config = config,
                             card = cardBg,
@@ -646,19 +641,27 @@ fun CockpitScreen(
                             accent = SmartThingsVivid.BlueBright
                         )
                     }
+
+                    item {
+                        SmartScenesCard(
+                            config = config,
+                            card = cardBg,
+                            txt = textMain,
+                            sub = textSub,
+                            accent = tiles.warmAccent
+                        )
+                    }
                 }
 
                 SmartThingsTab.ROUTINES -> {
                     item {
                         Text(
                             text = l("Manuelle Routinen", "Manually run routines"),
+                            style = MaterialTheme.typography.titleMedium,
                             color = textMain,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 4.dp)
                         )
                     }
-
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -670,13 +673,12 @@ fun CockpitScreen(
                                 status = l("Jetzt starten", "Run now"),
                                 isActive = true,
                                 icon = Icons.Rounded.WbSunny,
-                                accent = SmartThingsVivid.Amber,
+                                accent = tiles.warmAccent,
                                 cardBg = cardBg,
                                 activeCardBg = activeCardBg,
                                 titleColor = textMain,
                                 subColor = textSub,
-                                onClick = { applyAction(ControlActionType.HEIDENFELD_ON) }
-                            )
+                                onClick = { applyAction(ControlActionType.HEIDENFELD_ON) })
                             VividDeviceCard(
                                 modifier = Modifier.weight(1f),
                                 title = "Heidenfeld off",
@@ -688,21 +690,17 @@ fun CockpitScreen(
                                 activeCardBg = activeCardBg,
                                 titleColor = textMain,
                                 subColor = textSub,
-                                onClick = { applyAction(ControlActionType.HEIDENFELD_OFF) }
-                            )
+                                onClick = { applyAction(ControlActionType.HEIDENFELD_OFF) })
                         }
                     }
-
                     item {
                         Text(
                             text = l("Automatische Routinen", "Automatic routines"),
+                            style = MaterialTheme.typography.titleMedium,
                             color = textMain,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 4.dp)
                         )
                     }
-
                     item {
                         val thermo = config.thermostat
                         Surface(
@@ -711,7 +709,7 @@ fun CockpitScreen(
                             border = BorderStroke(
                                 1.dp,
                                 if (thermo.enabled) SmartThingsVivid.Emerald.copy(alpha = 0.5f)
-                                else MaterialTheme.colorScheme.outline
+                                else tiles.borderOff
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -726,31 +724,31 @@ fun CockpitScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = l("Temperatur-Automatik", "Temperature automation"),
-                                            color = textMain,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp
+                                            text = l(
+                                                "Temperatur-Automatik", "Temperature automation"
+                                            ),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = textMain
                                         )
                                         Text(
-                                            text = l("EIN < ", "ON < ") + formatTemp(thermo.minTempCelsius) +
-                                                    l(" • AUS > ", " • OFF > ") + formatTemp(thermo.maxTempCelsius),
-                                            color = if (thermo.enabled) SmartThingsVivid.Emerald else textSub,
-                                            fontWeight = FontWeight.Medium,
-                                            fontSize = 12.sp
+                                            text = l(
+                                                "EIN < ", "ON < "
+                                            ) + formatTemp(thermo.minTempCelsius) + l(
+                                                " • AUS > ", " • OFF > "
+                                            ) + formatTemp(thermo.maxTempCelsius),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (thermo.enabled) SmartThingsVivid.Emerald else textSub
                                         )
                                     }
                                     Switch(
-                                        checked = thermo.enabled,
-                                        onCheckedChange = { enabled ->
+                                        checked = thermo.enabled, onCheckedChange = { enabled ->
                                             updateThermostat { it.copy(enabled = enabled) }
-                                        },
-                                        colors = SwitchDefaults.colors(
+                                        }, colors = SwitchDefaults.colors(
                                             checkedThumbColor = Color.White,
                                             checkedTrackColor = SmartThingsVivid.Blue
                                         )
                                     )
                                 }
-
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -764,12 +762,20 @@ fun CockpitScreen(
                                         sub = textSub,
                                         onMinus = {
                                             updateThermostat {
-                                                it.copy(minTempCelsius = (it.minTempCelsius - 0.5).coerceAtLeast(0.0))
+                                                it.copy(
+                                                    minTempCelsius = (it.minTempCelsius - 0.5).coerceAtLeast(
+                                                        0.0
+                                                    )
+                                                )
                                             }
                                         },
                                         onPlus = {
                                             updateThermostat {
-                                                it.copy(minTempCelsius = (it.minTempCelsius + 0.5).coerceAtMost(it.maxTempCelsius - 0.5))
+                                                it.copy(
+                                                    minTempCelsius = (it.minTempCelsius + 0.5).coerceAtMost(
+                                                        it.maxTempCelsius - 0.5
+                                                    )
+                                                )
                                             }
                                         }
                                     )
@@ -777,24 +783,94 @@ fun CockpitScreen(
                                         modifier = Modifier.weight(1f),
                                         label = l("AUS ab", "OFF from"),
                                         valueText = formatTemp(thermo.maxTempCelsius),
-                                        accent = SmartThingsVivid.Amber,
+                                        accent = tiles.warmAccent,
                                         inner = activeCardBg,
                                         sub = textSub,
                                         onMinus = {
                                             updateThermostat {
-                                                it.copy(maxTempCelsius = (it.maxTempCelsius - 0.5).coerceAtLeast(it.minTempCelsius + 0.5))
+                                                it.copy(
+                                                    maxTempCelsius = (it.maxTempCelsius - 0.5).coerceAtLeast(
+                                                        it.minTempCelsius + 0.5
+                                                    )
+                                                )
                                             }
                                         },
                                         onPlus = {
                                             updateThermostat {
-                                                it.copy(maxTempCelsius = (it.maxTempCelsius + 0.5).coerceAtMost(35.0))
+                                                it.copy(
+                                                    maxTempCelsius = (it.maxTempCelsius + 0.5).coerceAtMost(
+                                                        35.0
+                                                    )
+                                                )
                                             }
+                                        }
+                                    )
+                                }
+                                Row(
+
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    ThresholdStepperCard(
+                                        modifier = Modifier.weight(1f),
+                                        label = l("Night ab", "Night from"),
+                                        valueText = String.format(
+                                            Locale.GERMANY,
+                                            "%02d:%02d",
+                                            nightWindow.startHour,
+                                            nightWindow.startMinute
+                                        ),
+                                        accent = SmartThingsVivid.Violet,
+                                        inner = activeCardBg,
+                                        sub = textSub,
+                                        onMinus = {
+                                            val next =
+                                                nightWindow.copy(startHour = (nightWindow.startHour + 23) % 24)
+                                            nightWindow = next
+                                            CampModeStore.saveNightWindow(context, next)
+                                            modeState = CampModeStore.current(context)
+                                        },
+                                        onPlus = {
+                                            val next =
+                                                nightWindow.copy(startHour = (nightWindow.startHour + 1) % 24)
+                                            nightWindow = next
+                                            CampModeStore.saveNightWindow(context, next)
+                                            modeState = CampModeStore.current(context)
+                                        }
+                                    )
+                                    ThresholdStepperCard(
+                                        modifier = Modifier.weight(1f),
+                                        label = l("Night bis", "Night until"),
+                                        valueText = String.format(
+                                            Locale.GERMANY,
+                                            "%02d:%02d",
+                                            nightWindow.endHour,
+                                            nightWindow.endMinute
+                                        ),
+                                        accent = SmartThingsVivid.Cyan,
+                                        inner = activeCardBg,
+                                        sub = textSub,
+                                        onMinus = {
+                                            val next =
+                                                nightWindow.copy(endHour = (nightWindow.endHour + 23) % 24)
+                                            nightWindow = next
+                                            CampModeStore.saveNightWindow(context, next)
+                                            modeState = CampModeStore.current(context)
+                                        },
+                                        onPlus = {
+                                            val next =
+                                                nightWindow.copy(endHour = (nightWindow.endHour + 1) % 24)
+                                            nightWindow = next
+                                            CampModeStore.saveNightWindow(context, next)
+                                            modeState = CampModeStore.current(context)
                                         }
                                     )
                                 }
                             }
                         }
                     }
+
+
 
                     item {
                         Row(
@@ -829,17 +905,28 @@ fun CockpitScreen(
                             )
                         }
                     }
-                }
 
+
+                }
                 SmartThingsTab.MENU -> {
+
+
                     item {
                         val modeHint = if (isDark) {
-                            l("Dunkelmodus aktiv • Tippen für transparenten Hellmodus", "Dark mode active • Tap for transparent light mode")
+                            l(
+                                "Dunkelmodus aktiv • Tippen für Hellmodus",
+                                "Dark mode active • Tap for light mode"
+                            )
                         } else {
-                            l("Transparenter Hellmodus aktiv • Tippen für Dunkelmodus", "Transparent light mode active • Tap for dark mode")
+                            l(
+                                "Hellmodus aktiv • Tippen für Dunkelmodus",
+                                "Light mode active • Tap for dark mode"
+                            )
                         }
                         VividMenuCard(
-                            title = if (isDark) l("Dunkelmodus", "Dark mode") else l("Transparenter Modus", "Transparent mode"),
+                            title = if (isDark) l("Dunkelmodus", "Dark mode") else l(
+                                "Hellmodus", "Light mode"
+                            ),
                             subtitle = modeHint,
                             accent = SmartThingsVivid.Cyan,
                             cardBg = cardBg,
@@ -859,8 +946,7 @@ fun CockpitScreen(
                             cardBg = cardBg,
                             titleColor = textMain,
                             subColor = textSub,
-                            onClick = { showSettingsDialog = true }
-                        )
+                            onClick = { showSettingsDialog = true })
                     }
                     item {
                         VividMenuCard(
@@ -869,7 +955,7 @@ fun CockpitScreen(
                                 "Zeitpläne und Geofence-Aktionen für den Wohnwagen",
                                 "Schedules and geofence actions for your caravan"
                             ),
-                            accent = SmartThingsVivid.Amber,
+                            accent = tiles.warmAccent,
                             cardBg = cardBg,
                             titleColor = textMain,
                             subColor = textSub,
@@ -879,62 +965,120 @@ fun CockpitScreen(
                     item {
                         Text(
                             text = l("Smart-Home-Apps", "Smart home apps"),
+                            style = MaterialTheme.typography.titleMedium,
                             color = textMain,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 4.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(apps) { itemApp ->
-                                VividAppCard(app = itemApp, cardBg = cardBg, subColor = textSub) {
-                                    openFirstInstalledApp(context, itemApp.packageNames, itemApp.name)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            apps.chunked(5).forEach { rowApps ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowApps.forEach { itemApp ->
+                                        CompactAppTile(
+                                            modifier = Modifier.weight(1f),
+                                            app = itemApp,
+                                            cardBg = cardBg
+                                        ) {
+                                            openFirstInstalledApp(
+                                                context,
+                                                itemApp.packageNames,
+                                                itemApp.name
+                                            )
+                                        }
+                                    }
+                                    repeat(5 - rowApps.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
                     }
+
                 }
             }
         }
-    }
-
-    if (showLog) {
-        LogDialog(onDismiss = { showLog = false })
-    }
-
-    if (showSettingsDialog) {
-        CockpitSettingsDialog(
-            initialConfig = config,
-            availableApps = apps,
-            onDismiss = { showSettingsDialog = false },
-            onSave = { newConfig ->
-                config = newConfig
-                CockpitConfigStore.save(context, newConfig)
-                showSettingsDialog = false
-                if (newConfig.isTemperatureConfigured) {
-                    scope.launch { refreshTemperature() }
+        if (show3DSheet) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { show3DSheet = false },
+                sheetState = sheetState,
+                containerColor = cardBg,
+                contentColor = textMain
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = l("Wohnwagen • 3D-Ansicht", "Caravan • 3D view"),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = textMain
+                    )
+                    Text(
+                        text = l("Hotspot antippen zum Schalten", "Tap a hotspot to toggle"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = textSub
+                    )
+                    Site3DView(
+                        solids = campSolids(),
+                        hotspots = campHotspots(heidenfeldOn, innerLightOn, outerLightOn),
+                        onHotspotTap = { id ->
+                            if (id == "heidenfeld") {
+                                applyAction(
+                                    if (heidenfeldOn) ControlActionType.HEIDENFELD_OFF else ControlActionType.HEIDENFELD_ON
+                                )
+                            }
+                        }
+                    )
                 }
-            },
-            onTestAction = { slot, binding, draftConfig ->
-                executeBinding(context, slot, binding, draftConfig).fold(
-                    onSuccess = { msg -> "OK: $msg" },
-                    onFailure = { err -> "Fehler: ${err.message}" }
-                )
             }
-        )
+        }
+
+        if (showLog) {
+
+            LogDialog(onDismiss = { showLog = false })
+        }
+        if (showSettingsDialog) {
+            CockpitSettingsDialog(
+                initialConfig = config,
+                availableApps = apps,
+                onDismiss = { showSettingsDialog = false },
+                onSave = { newConfig ->
+                    config = newConfig
+                    CockpitConfigStore.save(context, newConfig)
+                    showSettingsDialog = false
+                    if (newConfig.isTemperatureConfigured) {
+                        scope.launch { refreshTemperature() }
+                    }
+                },
+                onTestAction = { slot, binding, draftConfig ->
+                    executeBinding(
+                        context,
+                        slot,
+                        binding,
+                        draftConfig
+                    ).fold(
+                        onSuccess = { msg -> "OK: $msg" },
+                        onFailure = { err -> "Fehler: ${err.message}" })
+                })
+        }
     }
+
 }
 
 @Composable
 private fun VividTopBar(
-    title: String,
-    isDark: Boolean,
-    onAddClick: () -> Unit,
-    onSettingsClick: () -> Unit
+    title: String, onTitleClick: () -> Unit, onAddClick: () -> Unit, onSettingsClick: () -> Unit
 ) {
-    val pillBg = if (isDark) Color(0xFF171E27) else Color.White.copy(alpha = 0.72f)
-    val fg = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-
+    val tiles = LocalTileTokens.current
+    val pillBg = tiles.cardOff
+    val fg = MaterialTheme.colorScheme.onSurface
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -943,10 +1087,13 @@ private fun VividTopBar(
         Surface(
             shape = CircleShape,
             color = pillBg,
-            border = BorderStroke(1.dp, SmartThingsVivid.BlueBright.copy(alpha = 0.35f))
+            border = BorderStroke(1.dp, SmartThingsVivid.BlueBright.copy(alpha = 0.35f)),
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onTitleClick)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -966,17 +1113,19 @@ private fun VividTopBar(
                 }
                 Text(
                     text = title,
-                    color = fg,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                    color = fg
+                )
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
-
         Surface(
-            shape = CircleShape,
-            color = pillBg,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            shape = CircleShape, color = pillBg, border = BorderStroke(1.dp, tiles.borderOff)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -988,8 +1137,7 @@ private fun VividTopBar(
                         .size(32.dp)
                         .clip(CircleShape)
                         .background(SmartThingsVivid.Blue.copy(alpha = 0.16f))
-                        .clickable { onAddClick() },
-                    contentAlignment = Alignment.Center
+                        .clickable { onAddClick() }, contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
@@ -1002,8 +1150,7 @@ private fun VividTopBar(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .clickable { onSettingsClick() },
-                    contentAlignment = Alignment.Center
+                        .clickable { onSettingsClick() }, contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
@@ -1017,38 +1164,6 @@ private fun VividTopBar(
     }
 }
 
-@Composable
-private fun VividStatusPill(
-    label: String,
-    accent: Color,
-    containerColor: Color
-) {
-    Surface(
-        shape = CircleShape,
-        color = containerColor,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(accent)
-            )
-            Text(
-                text = label,
-                color = accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-        }
-    }
-}
 
 @Composable
 private fun VividDeviceCard(
@@ -1062,91 +1177,24 @@ private fun VividDeviceCard(
     activeCardBg: Color,
     titleColor: Color,
     subColor: Color,
+    onToggle: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val tiles = LocalTileTokens.current
+    val shape = RoundedCornerShape(22.dp)
     Surface(
-        modifier = modifier
-            .height(94.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .clickable { onClick() },
-        shape = RoundedCornerShape(22.dp),
-        color = if (isActive) activeCardBg else cardBg,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isActive) accent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = title,
-                    color = titleColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = status,
-                    color = if (isActive) accent else subColor,
-                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = if (isActive) 0.24f else 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun VividMetricCard(
-    modifier: Modifier = Modifier,
-    title: String,
-    badge: String,
-    lines: List<String>,
-    icon: ImageVector,
-    accent: Color,
-    containerColor: Color,
-    titleColor: Color,
-    subColor: Color
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+        shape = shape, color = if (isActive) activeCardBg else cardBg, border = BorderStroke(
+            width = 1.dp, color = if (isActive) tiles.borderOn else tiles.borderOff
+        ), modifier = modifier
+            .height(118.dp)
+            .clip(shape)
+            .clickable(onClick = onClick)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1155,37 +1203,49 @@ private fun VividMetricCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
+                        .background(
+                            if (isActive) accent.copy(alpha = 0.22f)
+                            else subColor.copy(alpha = 0.12f)
+                        ), contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (isActive) accent else subColor,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Text(
-                    text = badge,
-                    color = accent,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
-                )
+                if (onToggle != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (isActive) tiles.powerBgOn else tiles.powerBgOff)
+                            .clickable(onClick = onToggle), contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = if (isActive) tiles.powerIconOn else tiles.powerIconOff,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
-            Text(
-                text = title,
-                color = titleColor,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                maxLines = 1
-            )
-            lines.forEach { line ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = line,
-                    color = subColor,
-                    fontSize = 11.sp,
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isActive) accent else subColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1223,15 +1283,14 @@ private fun VividMenuCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = titleColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    style = MaterialTheme.typography.titleMedium,
+                    color = titleColor
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = subtitle,
-                    color = subColor,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.labelMedium,
+                    color = subColor
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -1239,8 +1298,7 @@ private fun VividMenuCard(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
+                    .background(accent.copy(alpha = 0.2f)), contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Settings,
@@ -1255,34 +1313,32 @@ private fun VividMenuCard(
 
 @Composable
 private fun VividBottomNavBar(
-    activeTab: SmartThingsTab,
-    isDark: Boolean,
-    en: Boolean,
-    onSelect: (SmartThingsTab) -> Unit
+    activeTab: SmartThingsTab, isDark: Boolean, en: Boolean, onSelect: (SmartThingsTab) -> Unit
 ) {
-    val barBg = if (isDark) Color(0xFF151C24).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.85f)
-    val selectedBg = SmartThingsVivid.Blue.copy(alpha = if (isDark) 0.28f else 0.16f)
+    val tiles = LocalTileTokens.current
+    val barBg = if (isDark) Color(0xFF151C24).copy(alpha = 0.96f) else tiles.cardOff
+    val selectedBg = SmartThingsVivid.Blue.copy(alpha = if (isDark) 0.28f else 0.14f)
     val activeColor = SmartThingsVivid.BlueBright
-    val inactiveColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
-
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
     val tabs = listOf(
-        Triple(SmartThingsTab.HOME, "Home", Icons.Outlined.Home),
-        Triple(SmartThingsTab.DEVICES, if (en) "Devices" else "Geräte", Icons.Outlined.DevicesOther),
-        Triple(SmartThingsTab.ROUTINES, if (en) "Routines" else "Routinen", Icons.Outlined.PlayCircleOutline),
-        Triple(SmartThingsTab.MENU, if (en) "Menu" else "Menü", Icons.Outlined.Menu)
+        Triple(SmartThingsTab.HOME, "Home", Icons.Outlined.Home), Triple(
+            SmartThingsTab.DEVICES, if (en) "Devices" else "Geräte", Icons.Outlined.DevicesOther
+        ), Triple(
+            SmartThingsTab.ROUTINES,
+            if (en) "Routines" else "Routinen",
+            Icons.Outlined.PlayCircleOutline
+        ), Triple(SmartThingsTab.MENU, if (en) "Menu" else "Menü", Icons.Outlined.Menu)
     )
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center
     ) {
         Surface(
             shape = CircleShape,
             color = barBg,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(1.dp, tiles.borderOff),
             shadowElevation = if (isDark) 10.dp else 0.dp
         ) {
             Row(
@@ -1302,8 +1358,7 @@ private fun VividBottomNavBar(
                             .clickable { onSelect(tab) }
                             .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Icon(
                             imageVector = icon,
                             contentDescription = label,
@@ -1325,10 +1380,7 @@ private fun VividBottomNavBar(
 }
 
 suspend fun executeBinding(
-    context: Context,
-    slot: ActionSlot,
-    binding: ActionBinding,
-    activeConfig: CockpitConfig
+    context: Context, slot: ActionSlot, binding: ActionBinding, activeConfig: CockpitConfig
 ): Result<String> {
     return when (binding.type) {
         ActionTargetType.NONE -> Result.failure(IllegalStateException("Nicht eingerichtet"))
@@ -1340,10 +1392,10 @@ suspend fun executeBinding(
             sceneId = binding.target,
             isV2Rule = binding.commandOrMethod == "v2"
         )
+
         ActionTargetType.WEBHOOK -> SwitchBotClient.sendWebhook(
-            url = binding.target,
-            method = binding.commandOrMethod.ifBlank { "POST" }
-        )
+            url = binding.target, method = binding.commandOrMethod.ifBlank { "POST" })
+
         ActionTargetType.SWITCHBOT_DEVICE -> SwitchBotClient.sendDeviceCommand(
             token = activeConfig.switchBotToken,
             secret = activeConfig.switchBotSecret,
@@ -1351,6 +1403,7 @@ suspend fun executeBinding(
             command = binding.commandOrMethod.ifBlank { slot.defaultCommand },
             commandType = "command"
         )
+
         ActionTargetType.SWITCHBOT_IR -> SwitchBotClient.sendDeviceCommand(
             token = activeConfig.switchBotToken,
             secret = activeConfig.switchBotSecret,
@@ -1358,17 +1411,18 @@ suspend fun executeBinding(
             command = binding.commandOrMethod.ifBlank { slot.defaultCommand },
             commandType = "command"
         )
+
         ActionTargetType.SWITCHBOT_SCENE -> SwitchBotClient.executeScene(
             token = activeConfig.switchBotToken,
             secret = activeConfig.switchBotSecret,
             sceneId = binding.target
         )
+
         ActionTargetType.LAUNCH_APP -> {
             val ok = openFirstInstalledApp(
                 context = context,
                 packageNames = listOf(binding.target),
-                label = binding.label.ifBlank { binding.target }
-            )
+                label = binding.label.ifBlank { binding.target })
             if (ok) {
                 Result.success("${binding.label.ifBlank { "App" }} geöffnet")
             } else {
@@ -1396,33 +1450,42 @@ private fun ThresholdStepperCard(
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(text = label, color = sub, fontSize = 11.sp, maxLines = 1)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = sub,
+            maxLines = 1
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SmallRoundButton(text = "-", containerColor = accent.copy(alpha = 0.18f), onClick = onMinus)
-            Text(text = valueText, color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            SmallRoundButton(text = "+", containerColor = accent.copy(alpha = 0.18f), onClick = onPlus)
+            SmallRoundButton(
+                text = "-", containerColor = accent.copy(alpha = 0.18f), onClick = onMinus
+            )
+            Text(
+                text = valueText, style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold, fontSize = 15.sp
+                ), color = accent
+            )
+            SmallRoundButton(
+                text = "+", containerColor = accent.copy(alpha = 0.18f), onClick = onPlus
+            )
         }
     }
 }
 
 @Composable
 private fun SmallRoundButton(
-    text: String,
-    isLoading: Boolean = false,
-    containerColor: Color,
-    onClick: () -> Unit
+    text: String, isLoading: Boolean = false, containerColor: Color, onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .size(34.dp)
             .clip(CircleShape)
             .background(containerColor)
-            .clickable(enabled = !isLoading) { onClick() },
-        contentAlignment = Alignment.Center
+            .clickable(enabled = !isLoading) { onClick() }, contentAlignment = Alignment.Center
     ) {
         if (isLoading) {
             CircularProgressIndicator(
@@ -1431,17 +1494,19 @@ private fun SmallRoundButton(
                 strokeWidth = 2.dp
             )
         } else {
-            Text(text = text, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(
+                text = text,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
         }
     }
 }
 
 @Composable
 private fun VividAppCard(
-    app: SmartAppItem,
-    cardBg: Color,
-    subColor: Color,
-    onClick: () -> Unit
+    app: SmartAppItem, cardBg: Color, subColor: Color, onClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier
@@ -1470,15 +1535,14 @@ private fun VividAppCard(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = app.name,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
                 maxLines = 1
             )
             Text(
                 text = app.roleDe,
+                style = MaterialTheme.typography.labelMedium,
                 color = subColor,
-                fontSize = 11.sp,
                 maxLines = 1
             )
         }
@@ -1488,17 +1552,156 @@ private fun VividAppCard(
 private fun formatTemp(value: Double): String =
     String.format(Locale.GERMANY, "%.1f °C", value)
 
-fun openFirstInstalledApp(context: Context, packageNames: List<String>, label: String): Boolean {
+fun openFirstInstalledApp(
+    context: Context,
+    packageNames: List<String>,
+    label: String
+): Boolean {
     val pm = context.packageManager
-    val intent = packageNames
-        .mapNotNull { pkg -> pm.getLaunchIntentForPackage(pkg) }
-        .firstOrNull()
-
+    val intent = packageNames.firstNotNullOfOrNull { pkg -> pm.getLaunchIntentForPackage(pkg) }
     return if (intent != null) {
         context.startActivity(intent)
         true
     } else {
         Toast.makeText(context, "$label nicht installiert", Toast.LENGTH_SHORT).show()
         false
+    }
+}
+
+@Composable
+private fun CompactAppTile(
+    modifier: Modifier = Modifier,
+    app: SmartAppItem,
+    cardBg: Color,
+    onClick: () -> Unit
+) {
+    val tiles = LocalTileTokens.current
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, tiles.borderOff)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(app.accent.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = app.name.take(2).uppercase(),
+                    color = app.accent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp
+                )
+            }
+            Text(
+                text = app.name,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun VividStatusPill(
+    label: String,
+    accent: Color,
+    containerColor: Color
+) {
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = accent,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusBarPill(
+    modifier: Modifier = Modifier,
+    label: String,
+    sublabel: String,
+    accent: Color,
+    cardBg: Color,
+    isLoading: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        shape = shape,
+        color = cardBg,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+        modifier = modifier
+            .height(52.dp)
+            .clip(shape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = accent
+                )
+            } else {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = sublabel,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }

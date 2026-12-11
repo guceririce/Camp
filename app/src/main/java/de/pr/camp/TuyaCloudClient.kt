@@ -41,6 +41,11 @@ data class TuyaDevice(
     val online: Boolean
 )
 
+data class SpecInfo(
+    val unit: String,
+    val scale: Int
+)
+
 object TuyaCloudClient {
 
     private const val TIMEOUT_MS = 12_000
@@ -242,6 +247,105 @@ object TuyaCloudClient {
                 error("Tuya Fehler (${root.optInt("code", -1)}): ${root.optString("msg", "Unbekannt")}")
             }
             "$code ${if (on) "an" else "aus"}"
+        }
+    }
+
+    /**
+     * Alle Messwerte eines Geräts als Code zu Rohwert.
+     * Zuerst der klassische Weg (v1.0). Liefert Tuya dort Fehler 2003, wird der
+     * neuere Eigenschaften-Weg (v2.0 shadow) versucht.
+     */
+    suspend fun deviceStatus(
+        region: TuyaRegion,
+        clientId: String,
+        secret: String,
+        deviceId: String
+    ): Result<Map<String, String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanId = clientId.trim()
+            val cleanSecret = secret.trim()
+            val id = deviceId.trim()
+            val (accessToken, _) = fetchToken(region.baseUrl, cleanId, cleanSecret)
+            val out = linkedMapOf<String, String>()
+
+            val v1 = signedRequest(
+                baseUrl = region.baseUrl,
+                pathAndQuery = "/v1.0/devices/$id/status",
+                method = "GET",
+                clientId = cleanId,
+                secret = cleanSecret,
+                accessToken = accessToken,
+                body = null
+            )
+            if (v1.optBoolean("success", false)) {
+                val arr = v1.optJSONArray("result") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    out[o.optString("code")] = o.opt("value")?.toString() ?: ""
+                }
+                return@runCatching out
+            }
+
+            val v2 = signedRequest(
+                baseUrl = region.baseUrl,
+                pathAndQuery = "/v2.0/cloud/thing/$id/shadow/properties",
+                method = "GET",
+                clientId = cleanId,
+                secret = cleanSecret,
+                accessToken = accessToken,
+                body = null
+            )
+            if (!v2.optBoolean("success", false)) {
+                error(
+                    "Tuya Fehler (${v1.optInt("code", -1)}): ${v1.optString("msg", "Unbekannt")} " +
+                            "| v2 (${v2.optInt("code", -1)}): ${v2.optString("msg", "Unbekannt")}"
+                )
+            }
+            val props = v2.optJSONObject("result")?.optJSONArray("properties") ?: JSONArray()
+            for (i in 0 until props.length()) {
+                val o = props.getJSONObject(i)
+                out[o.optString("code")] = o.opt("value")?.toString() ?: ""
+            }
+            out
+        }
+    }
+
+    /** Einheit und Skalierung jedes Messwerts, damit die Rohwerte umgerechnet werden können. */
+    suspend fun deviceSpecs(
+        region: TuyaRegion,
+        clientId: String,
+        secret: String,
+        deviceId: String
+    ): Result<Map<String, SpecInfo>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanId = clientId.trim()
+            val cleanSecret = secret.trim()
+            val (accessToken, _) = fetchToken(region.baseUrl, cleanId, cleanSecret)
+            val root = signedRequest(
+                baseUrl = region.baseUrl,
+                pathAndQuery = "/v1.0/devices/${deviceId.trim()}/specifications",
+                method = "GET",
+                clientId = cleanId,
+                secret = cleanSecret,
+                accessToken = accessToken,
+                body = null
+            )
+            if (!root.optBoolean("success", false)) {
+                error("Tuya Fehler (${root.optInt("code", -1)}): ${root.optString("msg", "Unbekannt")}")
+            }
+            val result = root.optJSONObject("result") ?: JSONObject()
+            val arr = result.optJSONArray("status") ?: JSONArray()
+            val out = linkedMapOf<String, SpecInfo>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val values = runCatching { JSONObject(o.optString("values", "{}")) }
+                    .getOrDefault(JSONObject())
+                out[o.optString("code")] = SpecInfo(
+                    unit = values.optString("unit", ""),
+                    scale = values.optInt("scale", 0)
+                )
+            }
+            out
         }
     }
 
