@@ -52,6 +52,7 @@ object PowerMeterStore {
     private const val PREFS = "camp_power_meter"
     private const val KEY = "device_id"
     private const val KEY_CACHE = "cached_rows"
+    private const val KEY_CUSTOM_WARN = "custom_warn_watts"
 
     fun load(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "") ?: ""
@@ -59,6 +60,15 @@ object PowerMeterStore {
     fun save(context: Context, id: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString(KEY, id)
+        }
+    }
+
+    fun loadCustomWarnWatts(context: Context): Double? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CUSTOM_WARN, null)?.trim()?.toDoubleOrNull()?.takeIf { it > 0.0 }
+
+    fun saveCustomWarnWatts(context: Context, watts: Double?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            if (watts != null && watts > 0.0) putString(KEY_CUSTOM_WARN, watts.toInt().toString()) else remove(KEY_CUSTOM_WARN)
         }
     }
 
@@ -108,6 +118,22 @@ data class MeterRow(
     val unit: String
 )
 
+suspend fun inspectActivePlugs(context: Context, config: CockpitConfig): String {
+    val plugs = MyDeviceStore.load(context)
+    if (plugs.isEmpty() || !config.isTuyaConfigured) return ""
+    val active = mutableListOf<String>()
+    for (plug in plugs) {
+        val st = TuyaCloudClient.deviceStatus(config.tuyaRegion, config.tuyaClientId, config.tuyaClientSecret, plug.id).getOrNull() ?: continue
+        val isOn = st[plug.switchCode]?.equals("true", ignoreCase = true) == true
+        val rawW = st.entries.firstOrNull { it.key.lowercase() in listOf("cur_power", "power", "active_power") }?.value?.toDoubleOrNull()
+        if (isOn || (rawW != null && rawW > 50.0)) {
+            val wTxt = if (rawW != null && rawW > 0.0) " ( W)" else ""
+            active += ""
+        }
+    }
+    return if (active.isEmpty()) "Keine aktiven Plugs" else "Aktive Plugs: "
+}
+
 @Composable
 fun PowerMeterCard(
     config: CockpitConfig,
@@ -123,6 +149,7 @@ fun PowerMeterCard(
     fun l(de: String, eng: String): String = if (en) eng else de
 
     var deviceId by remember { mutableStateOf(PowerMeterStore.load(context)) }
+    var customWarn by remember { mutableStateOf(PowerMeterStore.loadCustomWarnWatts(context)) }
     var rows by remember { mutableStateOf(PowerMeterStore.loadCachedRows(context)) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -188,7 +215,7 @@ fun PowerMeterCard(
         listOf("totalenergy1", "total_energy1", "total_forward_energy", "add_ele"),
         "kWh"
     )
-    val warnPowerText = findMetric(rows, listOf("warn_power", "warnpower", "alarm_power"), "W")
+    val warnPowerText = customWarn?.let { "${it.toInt()} W" } ?: findMetric(rows, listOf("warn_power", "warnpower", "alarm_power"), "W") ?: "500 W"
 
     val hasData = rows.isNotEmpty()
     val warm = tiles.warmAccent
@@ -326,8 +353,8 @@ fun PowerMeterCard(
                 )
                 MeterPill(
                     modifier = Modifier.weight(1f),
-                    label = l("Warnung", "Warn"),
-                    value = warnPowerText ?: "-- W",
+                    label = l("Warnung (Tippen)", "Warn (Tap)"),
+                    value = warnPowerText,
                     valueColor = if (warnPowerText != null) SmartThingsVivid.Coral else sub,
                     bg = card,
                     sub = sub

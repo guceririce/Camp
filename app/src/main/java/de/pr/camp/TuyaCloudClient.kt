@@ -158,35 +158,56 @@ object TuyaCloudClient {
                 "Tuya Access ID und Access Secret fehlen"
             }
             require(cleanUid.isNotEmpty()) {
-                "Smart Life UID fehlt (unter ⚙ → Smart Life Cloud eintragen)"
+                "Smart Life UID fehlt (unter Einstellungen eintragen)"
             }
             val (accessToken, _) = fetchToken(region.baseUrl, cleanId, cleanSecret)
-            val root = signedRequest(
-                baseUrl = region.baseUrl,
-                pathAndQuery = "/v1.0/users/$cleanUid/devices",
-                method = "GET",
-                clientId = cleanId,
-                secret = cleanSecret,
-                accessToken = accessToken,
-                body = null
-            )
+            val ownerFromDevice = runCatching {
+                val devRes = signedRequest(
+                    baseUrl = region.baseUrl,
+                    pathAndQuery = "/v1.0/devices/$cleanUid",
+                    method = "GET",
+                    clientId = cleanId,
+                    secret = cleanSecret,
+                    accessToken = accessToken,
+                    body = null
+                )
+                if (devRes.optBoolean("success", false)) {
+                    devRes.optJSONObject("result")?.opt("owner_id")?.toString().orEmpty()
+                } else ""
+            }.getOrDefault("")
+
+            val candidateUids = listOf(cleanUid, ownerFromDevice).filter { it.isNotBlank() }.distinct()
+            var root = JSONObject()
+            for (uidCandidate in candidateUids) {
+                val res = signedRequest(
+                    baseUrl = region.baseUrl,
+                    pathAndQuery = if (uidCandidate == ownerFromDevice) "/v1.0/homes/$uidCandidate/devices" else "/v1.0/users/$uidCandidate/devices",
+                    method = "GET",
+                    clientId = cleanId,
+                    secret = cleanSecret,
+                    accessToken = accessToken,
+                    body = null
+                )
+                if (res.optBoolean("success", false)) {
+                    root = res
+                    if ((res.optJSONArray("result")?.length() ?: 0) > 0) break
+                } else if (!root.has("success")) {
+                    root = res
+                }
+            }
             if (!root.optBoolean("success", false)) {
                 error("Tuya Fehler (${root.optInt("code", -1)}): ${root.optString("msg", "Unbekannt")}")
             }
             val arr = root.optJSONArray("result") ?: JSONArray()
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                TuyaDevice(
-                    id = o.optString("id"),
-                    name = o.optString("name", "Gerät"),
-                    category = o.optString("category"),
-                    online = o.optBoolean("online", false)
-                )
+                val id = o.optString("id").trim()
+                val name = o.optString("name").trim().ifBlank { id }
+                if (id.isEmpty()) null else TuyaDevice(id = id, name = name, category = o.optString("category"), online = o.optBoolean("online", true))
             }
         }
     }
 
-    /** Schalter-Codes eines Geräts, z. B. switch_1. */
     suspend fun deviceSwitchCodes(
         region: TuyaRegion,
         clientId: String,
@@ -208,9 +229,34 @@ object TuyaCloudClient {
                 error("Tuya Fehler (${root.optInt("code", -1)}): ${root.optString("msg", "Unbekannt")}")
             }
             val arr = root.optJSONArray("result") ?: JSONArray()
-            (0 until arr.length())
+            val fromStatus = (0 until arr.length())
                 .map { arr.getJSONObject(it) }
-                .filter { it.optString("code").startsWith("switch") && it.opt("value") is Boolean }
+                .filter {
+                    val code = it.optString("code").lowercase()
+                    it.opt("value") is Boolean && !code.contains("child_lock") && !code.contains("overcharge")
+                }
+                .map { it.optString("code") }
+            if (fromStatus.isNotEmpty()) return@runCatching fromStatus
+
+            val specRoot = runCatching {
+                signedRequest(
+                    baseUrl = region.baseUrl,
+                    pathAndQuery = "/v1.0/devices/${deviceId.trim()}/specifications",
+                    method = "GET",
+                    clientId = clientId.trim(),
+                    secret = secret.trim(),
+                    accessToken = accessToken,
+                    body = null
+                )
+            }.getOrNull()
+            val specArr = specRoot?.optJSONObject("result")?.optJSONArray("functions") ?: JSONArray()
+            (0 until specArr.length())
+                .map { specArr.getJSONObject(it) }
+                .filter {
+                    val code = it.optString("code").lowercase()
+                    val type = it.optString("type").lowercase()
+                    type == "boolean" && !code.contains("child_lock") && !code.contains("overcharge")
+                }
                 .map { it.optString("code") }
         }
     }

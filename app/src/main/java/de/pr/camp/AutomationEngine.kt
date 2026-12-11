@@ -309,12 +309,12 @@ private suspend fun checkPowerMeterAlert(context: Context) {
         }
     }
     val powerW = readWatts(listOf("cur_power", "power", "active_power")) ?: return
-    val warnW = readWatts(listOf("warn_power", "warnpower", "alarm_power")) ?: 500.0
+    val warnW = PowerMeterStore.loadCustomWarnWatts(context) ?: readWatts(listOf("warn_power", "warnpower", "alarm_power")) ?: 500.0
     val prefs = context.getSharedPreferences("camp_power_alert_bg", Context.MODE_PRIVATE)
     val alreadySent = prefs.getBoolean("sent", false)
     if (powerW > warnW && !alreadySent) {
         prefs.edit { putBoolean("sent", true) }
-        val msg = "Leistung ${powerW.toInt()} W über Limit (${warnW.toInt()} W)"
+        val plugs = inspectActivePlugs(context, config); val extra = if (plugs.isNotBlank()) " | $plugs" else ""; val msg = "WLAN-Stromzähler: ${powerW.toInt()} W > Limit ${warnW.toInt()} W$extra"
         AppLog.add(context, "Stromzähler", msg, ok = false)
         AppNotifier.show(context, "Stromwarnung", msg)
     } else if (powerW < (warnW - 20.0).coerceAtLeast(0.0) && alreadySent) {

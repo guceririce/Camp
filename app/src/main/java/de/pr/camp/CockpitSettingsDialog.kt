@@ -349,11 +349,60 @@ fun CockpitSettingsDialog(
                             colors = textFieldColors,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                            Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        isLoadingTuya = true
+                                        tuyaDiscoveryStatus = null
+                                        val res = TuyaCloudClient.listDevices(
+                                            region = tuyaRegion,
+                                            clientId = tuyaClientId,
+                                            secret = tuyaClientSecret,
+                                            uid = tuyaUserOrDeviceId.ifBlank { tuyaHomeId }
+                                        )
+                                        res.onSuccess { list ->
+                                            val existing = MyDeviceStore.load(ctx)
+                                            val added = mutableListOf<MyDevice>()
+                                            for (dev in list) {
+                                                if (existing.none { it.id == dev.id }) {
+                                                    val codes = TuyaCloudClient.deviceSwitchCodes(
+                                                        region = tuyaRegion,
+                                                        clientId = tuyaClientId,
+                                                        secret = tuyaClientSecret,
+                                                        deviceId = dev.id
+                                                    ).getOrNull() ?: emptyList()
+                                                    val code = codes.firstOrNull()
+                                                    if (code != null) {
+                                                        added += MyDevice(dev.id, dev.name, code)
+                                                    }
+                                                }
+                                            }
+                                            isLoadingTuya = false
+                                            if (added.isNotEmpty()) {
+                                                MyDeviceStore.save(ctx, existing + added)
+                                            }
+                                            tuyaDiscoveryStatus = "${added.size} neue Ger\u00e4te geladen (${list.size} gesamt)"
+                                        }.onFailure { err ->
+                                            isLoadingTuya = false
+                                            tuyaDiscoveryStatus = "Fehler: ${err.message}"
+                                        }
+                                    }
+                                },
+                                enabled = !isLoadingTuya && tuyaClientId.isNotBlank() && tuyaClientSecret.isNotBlank(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF0EA5E9),
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Ger\u00e4te laden", fontSize = 12.sp)
+                            }
                             Button(
                                 onClick = {
                                     scope.launch {
@@ -420,10 +469,10 @@ fun CockpitSettingsDialog(
                                         strokeWidth = 2.dp
                                     )
                                 } else {
-                                    Text("Smart Life Szenen laden", fontSize = 13.sp)
+                                    Text("Szenen laden", fontSize = 13.sp, maxLines = 1)
                                 }
                             }
-                            if (tuyaDiscoveryStatus != null) {
+                            }; if (tuyaDiscoveryStatus != null) { Row(Modifier.fillMaxWidth()) {
                                 Text(
                                     text = tuyaDiscoveryStatus.orEmpty(),
                                     color = if (tuyaDiscoveryStatus!!.startsWith("Fehler")) Color(

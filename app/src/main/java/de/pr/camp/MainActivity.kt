@@ -442,11 +442,11 @@ fun CockpitScreen(
                                 onClick = {
                                     val next = activeMode.next()
                                     CampModeStore.setManual(context, next)
-                                    modeState = CampModeStore.current(context)
+                                    modeState = CampModeStore.current(context); if (config.thermostat.enabled) { ThermostatStateStore.clear(context); androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()) }
                                 },
                                 onLongClick = {
                                     CampModeStore.clearManual(context)
-                                    modeState = CampModeStore.current(context)
+                                    modeState = CampModeStore.current(context); if (config.thermostat.enabled) { ThermostatStateStore.clear(context); androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()) }
                                 }
                             )
                         }
@@ -741,13 +741,30 @@ fun CockpitScreen(
                                         )
                                     }
                                     Switch(
-                                        checked = thermo.enabled, onCheckedChange = { enabled ->
-                                            updateThermostat { it.copy(enabled = enabled) }
-                                        }, colors = SwitchDefaults.colors(
-                                            checkedThumbColor = Color.White,
-                                            checkedTrackColor = SmartThingsVivid.Blue
-                                        )
-                                    )
+    checked = thermo.enabled,
+    onCheckedChange = { enabled ->
+        updateThermostat { it.copy(enabled = enabled) }
+        if (enabled) {
+            ThermostatStateStore.clear(context)
+            androidx.work.WorkManager.getInstance(context).enqueue(
+                androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()
+            )
+        } else if (ThermostatStateStore.lastSentSlot(context) == ActionSlot.HEIDENFELD_ON) {
+            ThermostatStateStore.clear(context)
+            applyAction(ControlActionType.HEIDENFELD_OFF)
+        } else if (ThermostatStateStore.lastSentSlot(context) == ActionSlot.HEIDENFELD_ON) {
+            ThermostatStateStore.clear(context)
+            applyAction(ControlActionType.HEIDENFELD_OFF)
+        }
+    },
+    colors = SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = SmartThingsVivid.Blue,
+        uncheckedThumbColor = Color.White,
+        uncheckedTrackColor = Color(0xFF475569),
+        uncheckedBorderColor = Color(0xFF94A3B8)
+    )
+)
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -828,14 +845,14 @@ fun CockpitScreen(
                                                 nightWindow.copy(startHour = (nightWindow.startHour + 23) % 24)
                                             nightWindow = next
                                             CampModeStore.saveNightWindow(context, next)
-                                            modeState = CampModeStore.current(context)
+                                            modeState = CampModeStore.current(context); if (config.thermostat.enabled) { ThermostatStateStore.clear(context); androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()) }
                                         },
                                         onPlus = {
                                             val next =
                                                 nightWindow.copy(startHour = (nightWindow.startHour + 1) % 24)
                                             nightWindow = next
                                             CampModeStore.saveNightWindow(context, next)
-                                            modeState = CampModeStore.current(context)
+                                            modeState = CampModeStore.current(context); if (config.thermostat.enabled) { ThermostatStateStore.clear(context); androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()) }
                                         }
                                     )
                                     ThresholdStepperCard(
@@ -855,14 +872,14 @@ fun CockpitScreen(
                                                 nightWindow.copy(endHour = (nightWindow.endHour + 23) % 24)
                                             nightWindow = next
                                             CampModeStore.saveNightWindow(context, next)
-                                            modeState = CampModeStore.current(context)
+                                            modeState = CampModeStore.current(context); if (config.thermostat.enabled) { ThermostatStateStore.clear(context); androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()) }
                                         },
                                         onPlus = {
                                             val next =
                                                 nightWindow.copy(endHour = (nightWindow.endHour + 1) % 24)
                                             nightWindow = next
                                             CampModeStore.saveNightWindow(context, next)
-                                            modeState = CampModeStore.current(context)
+                                            modeState = CampModeStore.current(context); if (config.thermostat.enabled) { ThermostatStateStore.clear(context); androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()) }
                                         }
                                     )
                                 }
