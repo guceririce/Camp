@@ -640,6 +640,7 @@ fun CockpitScreen(
                             sub = textSub,
                             accent = SmartThingsVivid.BlueBright
                         )
+                        NetworkMonitorCard(config = config, card = LocalTileTokens.current.cardOff, txt = Color.White, sub = Color(0xFF94A3B8), accent = SmartThingsVivid.BlueBright)
                     }
 
                     item {

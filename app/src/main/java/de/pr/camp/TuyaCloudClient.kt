@@ -301,6 +301,8 @@ object TuyaCloudClient {
      * Zuerst der klassische Weg (v1.0). Liefert Tuya dort Fehler 2003, wird der
      * neuere Eigenschaften-Weg (v2.0 shadow) versucht.
      */
+    suspend fun deviceDetails(region: TuyaRegion, clientId: String, secret: String, deviceId: String): Result<Pair<String, Boolean>> = withContext(Dispatchers.IO) { runCatching { val (tk, _) = fetchToken(region.baseUrl, clientId.trim(), secret.trim()); val r = signedRequest(region.baseUrl, "/v1.0/devices/${deviceId.trim()}", "GET", clientId.trim(), secret.trim(), tk, null); val res = r.optJSONObject("result") ?: JSONObject(); res.optString("ip", "") to res.optBoolean("online", false) } }
+
     suspend fun deviceStatus(
         region: TuyaRegion,
         clientId: String,

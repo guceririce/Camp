@@ -490,6 +490,56 @@ fun CockpitSettingsDialog(
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xFF0F172A))
                             .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val wifiCtx = androidx.compose.ui.platform.LocalContext.current
+                        var draftWifiSsid by remember { mutableStateOf(WifiPresenceStore.loadSsid(wifiCtx)) }
+                        Text(
+                            text = "Anwesenheits-WLAN (Optional)",
+                            color = Color(0xFF38BDF8),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            text = "Wenn leer: GPS-Geofence aktiv. Wenn gesetzt: wechselt bei WLAN-Verbindung automatisch auf Zuhause.",
+                            color = Color(0xFF94A3B8),
+                            fontSize = 11.sp
+                        )
+                        OutlinedTextField(
+                            value = draftWifiSsid,
+                            onValueChange = {
+                                draftWifiSsid = it
+                                WifiPresenceStore.saveSsid(wifiCtx, it)
+                            },
+                            label = { Text("Caravan / Hotspot WLAN-Name (SSID)") },
+                            singleLine = true,
+                            colors = textFieldColors,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val ssid = WifiPresenceStore.currentConnectedSsid(wifiCtx)
+                                if (!ssid.isNullOrBlank()) {
+                                    draftWifiSsid = ssid
+                                    WifiPresenceStore.saveSsid(wifiCtx, ssid)
+                                    testResultMessage = "WLAN '$ssid' gespeichert"
+                                } else {
+                                    testResultMessage = "Kein aktives WLAN erkannt (Standort-Freigabe prüfen)"
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Aktuelles WLAN übernehmen", color = Color(0xFF38BDF8), fontSize = 12.sp)
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF0F172A))
+                            .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
