@@ -604,6 +604,55 @@ object TuyaCloudClient {
         }
     }
 
+    suspend fun fetchEnergyStats(region: TuyaRegion, clientId: String, secret: String, deviceId: String, statType: String, startKey: String, endKey: String): Map<String, Double> = withContext(Dispatchers.IO) {
+        val id = clientId.trim(); val sec = secret.trim(); val dev = deviceId.trim()
+        if (id.isEmpty() || sec.isEmpty() || dev.isEmpty()) return@withContext emptyMap()
+        val token = runCatching { fetchToken(region.baseUrl, id, sec).first }.getOrNull() ?: return@withContext emptyMap()
+        val out = linkedMapOf<String, Double>()
+        for (code in listOf("add_ele", "total_forward_energy", "totalenergy1", "total_energy1")) {
+            for (path in listOf("/v1.0/devices/$dev/statistics/$statType?code=$code&start_$statType=$startKey&end_$statType=$endKey&stat_type=sum", "/v1.0/iot-03/devices/$dev/statistics/$statType?code=$code&start_$statType=$startKey&end_$statType=$endKey&stat_type=sum")) {
+                val root = runCatching { signedRequest(region.baseUrl, path, "GET", id, sec, token, null) }.getOrNull() ?: continue
+                if (!root.optBoolean("success", false)) continue
+                val res = root.optJSONObject("result") ?: continue
+                val obj = res.optJSONObject(statType) ?: res
+                val keys = obj.keys()
+                while (keys.hasNext()) { val k = keys.next(); val v = obj.optString(k, "").toDoubleOrNull(); if (v != null && v > 0.0) out[k] = v }
+                if (out.isNotEmpty()) return@withContext out
+            }
+        }
+        out
+    }
+    suspend fun fetchLastTriggerReason(region: TuyaRegion, clientId: String, secret: String, deviceId: String): String = withContext(Dispatchers.IO) {
+        val id = clientId.trim(); val sec = secret.trim(); val dev = deviceId.trim()
+        if (id.isEmpty() || sec.isEmpty() || dev.isEmpty()) return@withContext "Unbekannt"
+        val token = runCatching { fetchToken(region.baseUrl, id, sec).first }.getOrNull() ?: return@withContext "Unbekannt"
+        val details = runCatching { deviceDetails(region, id, sec, dev).getOrNull() }.getOrNull()
+        if (details != null && !details.second) return@withContext "Gerät Offline / Strom- oder WLAN-Verlust"
+
+        val endMs = System.currentTimeMillis()
+        val startMs = endMs - 24L * 3600L * 1000L
+        val path = "/v1.0/devices/$dev/logs?type=1,2,3,4,5,6,7&start_time=$startMs&end_time=$endMs&size=5"
+        val root = runCatching { signedRequest(region.baseUrl, path, "GET", id, sec, token, null) }.getOrNull()
+        val logs = root?.optJSONObject("result")?.optJSONArray("logs")
+        if (logs != null && logs.length() > 0) {
+            val top = logs.getJSONObject(0)
+            val evFrom = top.optString("event_from", "").lowercase()
+            val code = top.optString("code", "")
+            val valStr = top.optString("value", "")
+            val sourceTxt = when {
+                evFrom.contains("key") || evFrom.contains("local") || evFrom.contains("phys") -> "Physischer Knopf am Gerät"
+                evFrom.contains("timer") || evFrom.contains("sched") -> "Zeitplan / Timer"
+                evFrom.contains("scene") || evFrom.contains("auto") -> "Smart-Life Szene / Automation"
+                evFrom.contains("app") || evFrom.contains("cloud") -> "Smart-Life App / Cloud"
+                evFrom.contains("alarm") || code.contains("over") -> "Überlast-/Schutzabschaltung"
+                evFrom.isNotBlank() -> "Extern ($evFrom)"
+                else -> "Gerät / Cloud ($code=$valStr)"
+            }
+            return@withContext sourceTxt
+        }
+        "Extern (Knopf, Timer oder Stromunterbrechung)"
+    }
+
     private fun sha256Hex(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }

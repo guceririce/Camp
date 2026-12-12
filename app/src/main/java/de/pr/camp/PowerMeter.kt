@@ -187,7 +187,7 @@ fun PowerMeterCard(
                 formatMeterRow(code, raw, specs[code])
             }
             rows = parsed
-            PowerMeterStore.saveCachedRows(context, parsed)
+            PowerMeterStore.saveCachedRows(context, parsed); metricWatts(parsed, listOf("totalenergy1", "total_energy1", "total_forward_energy", "add_ele"))?.let { EnergyHistoryStore.record(context, it) }
 
             val powerWatts = metricWatts(parsed, listOf("cur_power", "power", "active_power"))
             val warnWatts =
@@ -426,6 +426,8 @@ fun PowerMeterCard(
                     ) { Text("$step W", style = MaterialTheme.typography.labelMedium, color = if (sel) warm else sub, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) }
                 }
             }
+            val curKwhVal = metricWatts(rows, listOf("totalenergy1", "total_energy1", "total_forward_energy", "add_ele"))
+            EnergyStatsSection(currentTotalKwh = curKwhVal, config = config, deviceId = deviceId.trim(), accent = warm, subColor = sub, textColor = txt)
         }
     }
     if (showIdDialog) {

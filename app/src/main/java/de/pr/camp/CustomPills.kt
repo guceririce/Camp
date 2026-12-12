@@ -76,6 +76,7 @@ object CustomPillStore {
         add(PillChoice("sensor:humidity", "Luftfeuchtigkeit (%) – SwitchBot", "Klima & Sensoren"))
         add(PillChoice("sensor:temp", "Innentemperatur (°C) – SwitchBot", "Klima & Sensoren"))
         add(PillChoice("thermostat:target", "Thermostat Soll-Temperatur (°C)", "Klima & Sensoren"))
+        add(PillChoice("weather:outdoor", "SwitchBot Heiz-Sperre (°C)", "Klima & Sensoren"))
         add(PillChoice("meter:watts", "Aktuelle Leistung (W) – Stromzähler", "Stromzähler"))
         add(PillChoice("meter:limit", "Eingestelltes Watt-Limit (W)", "Stromzähler"))
         add(PillChoice("meter:voltage", "Netzspannung (V) – Stromzähler", "Stromzähler"))
@@ -99,13 +100,21 @@ fun CustomStatusPill(
 ) {
     val context = LocalContext.current; val scope = rememberCoroutineScope()
     var selectedKey by remember { mutableStateOf(CustomPillStore.loadKey(context, slot)) }
-    var showPicker by remember { mutableStateOf(false) }; var showPriceDialog by remember { mutableStateOf(false) }
+    var showPicker by remember { mutableStateOf(false) }; var showPriceDialog by remember { mutableStateOf(false) }; var showWeatherDialog by remember { mutableStateOf(false) }; var outdoorTemp by remember { mutableStateOf(WeatherGuard.loadCachedOutdoorC(context)) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
     val meterRows = remember(selectedKey, showPicker) { PowerMeterStore.loadCachedRows(context) }
+    LaunchedEffect(selectedKey, showWeatherDialog) { if (selectedKey == "weather:outdoor") outdoorTemp = WeatherGuard.fetchOutdoorTempC(context, config) }
 
     val display: Triple<String, String, Color> = when {
         selectedKey == "sensor:humidity" -> Triple(tempReading?.humidity?.let { "$it %" } ?: "-- %", "Feuchte", SmartThingsVivid.Cyan)
         selectedKey == "sensor:temp" -> Triple(tempReading?.let { String.format(Locale.GERMANY, "%.1f °C", it.temperatureCelsius) } ?: "--,- °C", "Innen", defaultAccent)
+        selectedKey == "weather:outdoor" -> {
+            val limit = WeatherGuard.loadMaxOutdoorC(context)
+            val tTxt = outdoorTemp?.let { String.format(Locale.GERMANY, "%.1f °C", it) } ?: "--,- °C"
+            val blocked = outdoorTemp != null && limit != null && outdoorTemp!! >= limit
+            val subTxt = if (limit == null) "SwitchBot (Frei)" else if (blocked) "Sperre >${limit.toInt()}°" else "Limit ${limit.toInt()}°"
+            Triple(tTxt, subTxt, if (blocked) SmartThingsVivid.Coral else Color(0xFF10B981))
+        }
         selectedKey == "thermostat:target" -> Triple(config.thermostat.toString().substringAfter("=").substringBefore(",").substringBefore(")") + " °C", if (config.thermostat.enabled) "Soll (Aktiv)" else "Soll (Aus)", SmartThingsVivid.Cyan)
         selectedKey == "meter:watts" -> Triple(findMetric(meterRows, listOf("cur_power", "power", "active_power"), "W") ?: "-- W", "Leistung", defaultAccent)
         selectedKey == "meter:limit" -> Triple("${(PowerMeterStore.loadCustomWarnWatts(context) ?: 500.0).toInt()} W", "Watt-Limit", SmartThingsVivid.Coral)
@@ -202,7 +211,7 @@ fun CustomStatusPill(
                             shape = RoundedCornerShape(10.dp),
                             color = if (ch.key == selectedKey) Color(0xFF10B981).copy(alpha = 0.22f) else Color(0xFF1E293B),
                             border = BorderStroke(1.dp, if (ch.key == selectedKey) Color(0xFF10B981) else Color.Transparent),
-                            modifier = Modifier.fillMaxWidth().clickable { selectedKey = ch.key; CustomPillStore.saveKey(context, slot, ch.key); actionFeedback = null; showPicker = false; if (ch.key == "meter:cost") showPriceDialog = true }
+                            modifier = Modifier.fillMaxWidth().clickable { selectedKey = ch.key; CustomPillStore.saveKey(context, slot, ch.key); actionFeedback = null; showPicker = false; if (ch.key == "meter:cost") showPriceDialog = true; if (ch.key == "weather:outdoor") showWeatherDialog = true }
                         ) { Text(ch.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(10.dp)) }
                     }
                 }
@@ -254,6 +263,46 @@ fun CustomStatusPill(
                 Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = { showPriceDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color(0xFFCBD5E1)),
+                    shape = RoundedCornerShape(10.dp)
+                ) { Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(20.dp)) }
+            }
+        )
+    }
+    if (showWeatherDialog) {
+        val currentLimit = WeatherGuard.loadMaxOutdoorC(context)?.toInt()
+        AlertDialog(
+            onDismissRequest = { showWeatherDialog = false },
+            containerColor = Color(0xFF0F172A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFCBD5E1),
+            title = { Text("SwitchBot Heiz-Sperre", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Heidenfeld-Automatik sperren, sobald SwitchBot-Temperatur über:", fontSize = 12.sp, color = Color(0xFF94A3B8))
+                    listOf<Int?>(null, 16, 18, 20, 21, 22, 24, 26).forEach { opt ->
+                        val isSel = currentLimit == opt
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSel) Color(0xFF10B981).copy(alpha = 0.22f) else Color(0xFF1E293B),
+                            border = BorderStroke(1.dp, if (isSel) Color(0xFF10B981) else Color.Transparent),
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                WeatherGuard.saveMaxOutdoorC(context, opt?.toDouble())
+                                showWeatherDialog = false
+                            }
+                        ) {
+                            Text(
+                                text = if (opt == null) "Aus (Immer heizen erlauben)" else "Sperren ab $opt °C (SwitchBot)",
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showWeatherDialog = false },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color(0xFFCBD5E1)),
                     shape = RoundedCornerShape(10.dp)
                 ) { Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(20.dp)) }

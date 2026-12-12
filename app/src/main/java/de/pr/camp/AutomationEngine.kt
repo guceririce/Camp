@@ -308,7 +308,7 @@ private suspend fun checkPowerMeterAlert(context: Context) {
             num / 10.0.pow(scale)
         }
     }
-    val powerW = readWatts(listOf("cur_power", "power", "active_power")) ?: return
+    readWatts(listOf("totalenergy1", "total_energy1", "total_forward_energy", "add_ele"))?.let { EnergyHistoryStore.record(context, it) }; val powerW = readWatts(listOf("cur_power", "power", "active_power")) ?: return
     val warnW = PowerMeterStore.loadCustomWarnWatts(context) ?: readWatts(listOf("warn_power", "warnpower", "alarm_power")) ?: 500.0
     val prefs = context.getSharedPreferences("camp_power_alert_bg", Context.MODE_PRIVATE)
     val alreadySent = prefs.getBoolean("sent", false)
