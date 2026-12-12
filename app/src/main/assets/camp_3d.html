@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0a101d;font-family:system-ui,sans-serif;touch-action:none}
+  canvas{display:block;width:100%;height:100%}
+  #ui{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;z-index:10}
+  .grp{display:flex;gap:6px}
+  button{background:#162032ee;color:#fff;border:1px solid #334155;border-radius:10px;padding:7px 11px;font-size:12px;font-weight:600}
+  button.on{background:#38bdf833;border-color:#38bdf8;color:#38bdf8}
+</style>
+</head>
+<body>
+<div id="ui">
+  <div class="grp">
+    <button id="btnRoof" class="on" onclick="toggleRoof()">Innenansicht</button>
+    <button id="btnView" onclick="toggleTop()">3D Map</button>
+  </div>
+  <div class="grp">
+    <button onclick="resetCam()">Zentrieren</button>
+  </div>
+</div>
+<canvas id="c"></canvas>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let showRoof = false, topView = false, yaw = 0.0, pitch = 0.68, zoom = 1.0;
+
+// Exakter Grundriss: x = links(-6.5) bis rechts(+6.5), z = hinten(-5.0) bis vorne(+5.0), y = Hoehe
+const boxes = [
+  // Rasen, Plattenweg & Holzzaun
+  {x:0,y:-0.06,z:0,w:13.2,h:0.06,d:10.2,col:'#162b20',g:1},
+  {x:0,y:0,z:-5.0,w:13.2,h:1.1,d:0.12,col:'#6b4423'},
+  {x:-6.55,y:0,z:0,w:0.12,h:1.1,d:10.0,col:'#6b4423'},
+  {x:6.55,y:0,z:0,w:0.12,h:1.1,d:10.0,col:'#6b4423'},
+  {x:0,y:0,z:5.0,w:13.2,h:0.95,d:0.12,col:'#6b4423'},
+  // Ganz rechts: 60cm Holztuer + Plattenweg
+  {x:6.42,y:0,z:-3.9,w:0.16,h:0.60,d:1.10,col:'#b45309',lbl:'Holztür 60cm'},
+  {x:5.55,y:0,z:0.2,w:1.1,h:0.03,d:8.2,col:'#475569',g:1},
+  // Links neben Wowa: Gruener Schuppen + weisses Dach
+  {x:-4.9,y:0,z:-3.4,w:2.5,h:1.95,d:2.2,col:'#1e6b52',lbl:'Schuppen'},
+  {x:-4.9,y:1.95,z:-3.4,w:2.65,h:0.28,d:2.35,col:'#e2e8f0',roof:1},
+  // 1m im Inneren gegenueber Schuppen: Moebelbox (1.50m breit x 1.00m hoch)
+  {x:-4.9,y:0,z:-0.4,w:1.50,h:1.00,d:0.85,col:'#8b5e34',lbl:'Möbelbox'},
+  // Links neben Holztuer (hinten): Wohnwagen Sirion de Luxe
+  {x:-0.3,y:0.25,z:-3.4,w:5.8,h:1.95,d:2.3,col:'#e7dfc8',lbl:'Wowa'},
+  {x:-0.3,y:0.95,z:-3.4,w:5.84,h:0.25,d:2.34,col:'#b91c1c'},
+  {x:-2.1,y:0.35,z:-3.4,w:1.8,h:0.45,d:1.9,col:'#1d4ed8'},
+  {x:1.7,y:0.35,z:-3.4,w:1.4,h:0.45,d:1.9,col:'#64748b'},
+  // Direkt vor dem Wowa: Vorzelt in gleicher Groesse
+  {x:-0.3,y:0,z:-0.95,w:5.8,h:0.05,d:2.6,col:'#263244',g:1},
+  {x:-3.15,y:0.05,z:-0.95,w:0.10,h:1.95,d:2.6,col:'#3b4d6b'},
+  {x:2.55,y:0.05,z:-0.95,w:0.10,h:1.95,d:2.6,col:'#3b4d6b'},
+  {x:-2.1,y:0.05,z:-1.3,w:1.8,h:0.52,d:1.5,col:'#374151',lbl:'Vorzelt'},
+  {x:-1.6,y:0.05,z:-0.15,w:0.7,h:0.40,d:0.65,col:'#991b1b'},
+  {x:1.1,y:0.05,z:-1.85,w:0.7,h:1.75,d:0.68,col:'#f8fafc'},
+  {x:2.05,y:0.05,z:-1.85,w:1.2,h:0.88,d:0.65,col:'#7c5836'},
+  {x:-0.2,y:0.05,z:-0.35,w:0.75,h:0.48,d:0.35,col:'#f97316',lbl:'Heidenfeld'},
+  // Grosses Schutzdach ueber Wowa & Vorzelt
+  {x:-0.3,y:2.35,z:-2.15,w:6.3,h:0.14,d:5.3,col:'#e5dec9',roof:1},
+  // Ganz rechts vorne (ca. 80cm Abstand zum Vorzelt): 3x3m Pavillon
+  {x:4.9,y:0,z:2.0,w:3.0,h:0.05,d:3.0,col:'#1e293b',g:1,lbl:'Pavillon 3×3m'},
+  {x:3.5,y:0.05,z:0.6,w:0.1,h:2.1,d:0.1,col:'#6b4423'},
+  {x:6.3,y:0.05,z:0.6,w:0.1,h:2.1,d:0.1,col:'#6b4423'},
+  {x:3.5,y:0.05,z:3.4,w:0.1,h:2.1,d:0.1,col:'#6b4423'},
+  {x:6.3,y:0.05,z:3.4,w:0.1,h:2.1,d:0.1,col:'#6b4423'},
+  {x:4.9,y:2.15,z:2.0,w:3.15,h:0.25,d:3.15,col:'#d6c7b2',roof:1}
+];
+function shade(hex, f){
+  const n = parseInt(hex.slice(1),16);
+  const r = Math.min(255, Math.round(((n>>16)&255)*f));
+  const g = Math.min(255, Math.round(((n>>8)&255)*f));
+  const b = Math.min(255, Math.round((n&255)*f));
+  return `rgb(${r},${g},${b})`;
+}
+
+function proj(x, y, z){
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const xr = x*cy - z*sy;
+  const zr = x*sy + z*cy;
+  const sc = Math.min(cv.width, cv.height) / 14.5 * zoom;
+  if(topView) return {x: cv.width/2 + xr*sc, y: cv.height/2 + zr*sc, depth: zr};
+  const sp = Math.sin(pitch), cp = Math.cos(pitch);
+  return {
+    x: cv.width/2 + xr*sc,
+    y: cv.height*0.54 + (zr*sp - y*cp)*sc,
+    depth: zr*cp + y*sp
+  };
+}
+
+function draw(){
+  cv.width = innerWidth * devicePixelRatio;
+  cv.height = innerHeight * devicePixelRatio;
+  ctx.clearRect(0,0,cv.width,cv.height);
+
+  const list = boxes.filter(b => showRoof || !b.roof).map(b => {
+    const p = proj(b.x, b.y + b.h/2, b.z);
+    return {b, depth: (b.g ? -1000 : p.depth)};
+  }).sort((a,b) => a.depth - b.depth);
+
+  list.forEach(({b}) => {
+    const x0=b.x-b.w/2, x1=b.x+b.w/2, y0=b.y, y1=b.y+b.h, z0=b.z-b.d/2, z1=b.z+b.d/2;
+    const pts = [
+      proj(x0,y0,z0), proj(x1,y0,z0), proj(x1,y0,z1), proj(x0,y0,z1),
+      proj(x0,y1,z0), proj(x1,y1,z0), proj(x1,y1,z1), proj(x0,y1,z1)
+    ];
+    const faces = [
+      {idx:[4,5,6,7], f:1.0},
+      {idx:[3,2,6,7], f:0.82},
+      {idx:[0,1,5,4], f:0.75},
+      {idx:[1,2,6,5], f:0.66},
+      {idx:[0,3,7,4], f:0.66}
+    ];
+    faces.forEach(fc => {
+      ctx.beginPath();
+      fc.idx.forEach((i,k) => k===0 ? ctx.moveTo(pts[i].x, pts[i].y) : ctx.lineTo(pts[i].x, pts[i].y));
+      ctx.closePath();
+      ctx.fillStyle = shade(b.col, fc.f);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 1.2 * devicePixelRatio;
+      ctx.stroke();
+    });
+    if(b.lbl){
+      const lp = proj(b.x, y1 + 0.15, b.z);
+      ctx.font = `bold ${11*devicePixelRatio}px system-ui`;
+      const tw = ctx.measureText(b.lbl).width + 14*devicePixelRatio;
+      const th = 20*devicePixelRatio;
+      ctx.fillStyle = 'rgba(15,23,42,0.88)';
+      ctx.beginPath();
+      ctx.roundRect(lp.x - tw/2, lp.y - th, tw, th, 8*devicePixelRatio);
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.2*devicePixelRatio;
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.fillText(b.lbl, lp.x, lp.y - 6*devicePixelRatio);
+    }
+  });
+}
+
+function toggleRoof(){ showRoof=!showRoof; document.getElementById('btnRoof').classList.toggle('on', !showRoof); draw(); }
+function toggleTop(){ topView=!topView; document.getElementById('btnView').classList.toggle('on', topView); draw(); }
+function resetCam(){ yaw=0.0; pitch=0.68; zoom=1.0; topView=false; document.getElementById('btnView').classList.remove('on'); draw(); }
+
+let lx=0, ly=0, drag=false;
+cv.addEventListener('pointerdown', e=>{ drag=true; lx=e.clientX; ly=e.clientY; });
+window.addEventListener('pointerup', ()=>drag=false);
+window.addEventListener('pointermove', e=>{
+  if(!drag || topView) return;
+  yaw -= (e.clientX - lx)*0.008;
+  pitch = Math.max(0.25, Math.min(1.35, pitch + (e.clientY - ly)*0.006));
+  lx=e.clientX; ly=e.clientY; draw();
+});
+window.addEventListener('resize', draw);
+draw();
+</script>
+</body>
+</html>

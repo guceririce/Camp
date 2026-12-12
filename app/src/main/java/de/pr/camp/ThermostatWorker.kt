@@ -25,7 +25,7 @@ class ThermostatWorker(
         if (!config.thermostat.enabled) return WorkResult.success()
 
         val (mode, isManual) = CampModeStore.current(ctx)
-        val modeTag = "${mode.name}/${if (isManual) "manuell" else "auto"}"
+        val modeLabel = when (mode.name) { "HOME" -> "Zuhause"; "NIGHT" -> "Nacht"; else -> "Abwesend" } + " • " + (if (isManual) "Manuell" else "Auto")
         val lastSent = ThermostatStateStore.lastSentSlot(ctx)
 
         if (mode != CampMode.NIGHT) {
@@ -34,10 +34,10 @@ class ThermostatWorker(
                     ctx = ctx,
                     config = config,
                     slot = ActionSlot.HEIDENFELD_OFF,
-                    header = "Modus $modeTag (nicht Night)"
+                    header = "Modus $modeLabel (nicht Night)"
                 )
             }
-            AppLog.add(ctx, "Thermostat", "Modus $modeTag -> gesperrt, nichts gesendet", ok = true)
+            AppLog.add(ctx, "Thermostat", "Modus $modeLabel -> gesperrt, nichts gesendet", ok = true)
             return WorkResult.success()
         }
 
@@ -53,7 +53,7 @@ class ThermostatWorker(
             AppLog.add(
                 ctx,
                 "Thermostat",
-                "Modus $modeTag -> Messung fehlgeschlagen: ${messung.exceptionOrNull()?.message}",
+                "Modus $modeLabel -> Messung fehlgeschlagen: ${messung.exceptionOrNull()?.message}",
                 ok = false
             )
             return WorkResult.retry()
@@ -75,29 +75,52 @@ class ThermostatWorker(
                 AppLog.add(
                     ctx,
                     "Thermostat",
-                    "Modus $modeTag | $tempText (Ziel $bandText) -> Halteband, nichts gesendet",
+                    "$modeLabel · $tempText im Zielbereich ($bandText) – keine Aktion",
                     ok = true
                 )
                 return WorkResult.success()
             }
         }
 
-        if (false) {
-            AppLog.add(
-                ctx,
-                "Thermostat",
-                "Modus $modeTag | $tempText (Ziel $bandText) -> ${slot.name} bereits gesendet, blockiert",
-                ok = true
-            )
-            return WorkResult.success()
+        val stPrefs = ctx.getSharedPreferences("camp_thermostat_guard", android.content.Context.MODE_PRIVATE)
+        val prevTemp = stPrefs.getFloat("prev_temp", Float.NaN)
+        stPrefs.edit().putFloat("prev_temp", temp.toFloat()).apply()
+
+        val hamaDev = MyDeviceStore.load(ctx).firstOrNull { it.name.contains("Hama", ignoreCase = true) }
+        val hamaStatus = if (hamaDev != null && config.isTuyaConfigured) {
+            TuyaCloudClient.deviceStatus(config.tuyaRegion, config.tuyaClientId, config.tuyaClientSecret, hamaDev.id).getOrNull()
+        } else null
+        val rawW = hamaStatus?.get("cur_power")?.toDoubleOrNull()
+            ?: hamaStatus?.get("power")?.toDoubleOrNull()
+            ?: hamaStatus?.get("active_power")?.toDoubleOrNull()
+        val hamaWatts = rawW?.let { if (it > 3500.0) it / 10.0 else it }
+
+        val tempNotFalling = !prevTemp.isNaN() && temp >= (prevTemp - 0.1)
+
+        if (slot == ActionSlot.HEIDENFELD_ON) {
+            val alreadyHeating = (hamaWatts != null && hamaWatts > 300.0) || (lastSent == ActionSlot.HEIDENFELD_ON && tempNotFalling)
+            if (alreadyHeating) {
+                val info = if (hamaWatts != null && hamaWatts > 300.0) "${hamaWatts.toInt()} W aktiv" else "$tempText stabil/steigend"
+                AppLog.add(ctx, "Thermostat", "$modeLabel · Heizung läuft bereits ($info) – kein Schaltbefehl", ok = true)
+                return WorkResult.success()
+            }
         }
 
-        val grund = if (slot == ActionSlot.HEIDENFELD_ON) "unter $minT °C" else "ab $maxT °C"
+        if (slot == ActionSlot.HEIDENFELD_OFF) {
+            val alreadyOff = (hamaWatts != null && hamaWatts < 200.0) || (hamaWatts == null && lastSent == ActionSlot.HEIDENFELD_OFF && temp < maxT + 0.5)
+            if (alreadyOff) {
+                val info = if (hamaWatts != null) "${hamaWatts.toInt()} W" else "$tempText"
+                AppLog.add(ctx, "Thermostat", "$modeLabel · Heizung ist bereits aus ($info)", ok = true)
+                return WorkResult.success()
+            }
+        }
+
+        val grund = if (slot == ActionSlot.HEIDENFELD_ON) "Heizung eingeschaltet (< $minT °C)" else "Heizung ausgeschaltet (≥ $maxT °C)"
         return sendSlot(
             ctx = ctx,
             config = config,
             slot = slot,
-            header = "Modus $modeTag | $tempText ($grund, Ziel $bandText)"
+            header = "$modeLabel · $grund ($tempText, Ziel $bandText)"
         )
     }
 
@@ -140,10 +163,10 @@ class ThermostatWorker(
         val meldung = ergebnis.fold(
             onSuccess = {
                 ThermostatStateStore.saveLastSentSlot(ctx, slot)
-                "$header -> ${slot.name} [$ziel] OK"
+                "$header"
             },
             onFailure = {
-                "$header -> ${slot.name} [$ziel] FEHLER: ${it.message}"
+                "$header · Fehler: ${it.message}"
             }
         )
         AppLog.add(ctx, "Thermostat", meldung, ok = ergebnis.isSuccess)

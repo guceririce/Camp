@@ -88,16 +88,41 @@ fun NetworkMonitorCard(config: CockpitConfig, card: Color, txt: Color, sub: Colo
 
 @Composable
 private fun NetGroupBox(title: String, list: List<DeviceNetStatus>, txt: Color, sub: Color) {
-    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF0F172A).copy(alpha = 0.55f)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(" (${list.size})", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Color(0xFF38BDF8))
-        if (list.isEmpty()) Text("Keine Geräte in diesem Netz", style = MaterialTheme.typography.labelMedium, color = sub)
-        else list.forEach { d ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(if (d.online) Color(0xFF10B981) else Color(0xFFF87171)))
-                    Text(d.name, style = MaterialTheme.typography.labelMedium, color = txt, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (list.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+    val onlineCount = list.count { it.online }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF0F172A).copy(alpha = 0.55f))
+            .clickable { expanded = !expanded }
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(if (onlineCount > 0) Color(0xFF10B981) else Color(0xFFF87171)))
+                Text("$title (${list.size})", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Color(0xFF38BDF8))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("$onlineCount Online", style = MaterialTheme.typography.labelSmall, color = Color(0xFF34D399))
+                Text(if (expanded) "▲" else "▼", fontSize = 11.sp, color = sub)
+            }
+        }
+        if (expanded) {
+            list.forEach { d ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(if (d.online) Color(0xFF10B981) else Color(0xFFF87171)))
+                        Text(d.name, style = MaterialTheme.typography.labelMedium, color = txt, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(if (d.online) "Online" else "Offline", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = if (d.online) Color(0xFF34D399) else Color(0xFFF87171))
                 }
-                Text(if (d.online) "Online" else "Offline", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = if (d.online) Color(0xFF34D399) else Color(0xFFF87171))
             }
         }
     }

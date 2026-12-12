@@ -190,6 +190,7 @@ fun CockpitScreen(
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showLog by remember { mutableStateOf(false) }
     var show3DSheet by remember { mutableStateOf(false) }
+    var showSiteProjects by remember { mutableStateOf(false) }
 
     var tempReading by remember {
         mutableStateOf(CockpitConfigStore.loadCachedTemperature(context, config.tempDeviceName))
@@ -945,6 +946,17 @@ fun CockpitScreen(
 
                 }
                 SmartThingsTab.MENU -> {
+                    item {
+                        VividMenuCard(
+                            title = l("Platz-Projekte & Einkauf", "Site projects & shopping"),
+                            subtitle = l("Aufgaben, Maße & Baumarkt-Liste für deinen Platz", "Tasks, dimensions & shopping list"),
+                            accent = SmartThingsVivid.BlueBright,
+                            cardBg = cardBg,
+                            titleColor = textMain,
+                            subColor = textSub,
+                            onClick = { showSiteProjects = true }
+                        )
+                    }
 
 
                     item {
@@ -1052,12 +1064,12 @@ fun CockpitScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = l("Wohnwagen • 3D-Ansicht", "Caravan • 3D view"),
+                        text = l("Wohnwagen • 3D-Ansicht", "Caravan • 3D view"), modifier = Modifier.clickable { show3DSheet = false; showSiteProjects = true },
                         style = MaterialTheme.typography.titleMedium,
                         color = textMain
                     )
                     Text(
-                        text = l("Hotspot antippen zum Schalten", "Tap a hotspot to toggle"),
+                        text = l("3D-Platzansicht · Ziehen zum Drehen", "3D site view · Drag to rotate"),
                         style = MaterialTheme.typography.labelMedium,
                         color = textSub
                     )
@@ -1076,6 +1088,9 @@ fun CockpitScreen(
             }
         }
 
+        if (showSiteProjects) {
+            SiteProjectsFullScreen(onBack = { showSiteProjects = false })
+        }
         if (showLog) {
 
             LogDialog(onDismiss = { showLog = false })

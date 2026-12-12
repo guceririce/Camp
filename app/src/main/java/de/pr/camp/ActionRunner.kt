@@ -34,17 +34,7 @@ object ActionRunner {
                     sceneId = binding.target,
                     isV2Rule = binding.commandOrMethod == "v2"
                 )
-                if (slot == ActionSlot.HEIDENFELD_OFF) {
-                    kotlinx.coroutines.delay(1500L)
-                    TuyaCloudClient.triggerScene(
-                        region = config.tuyaRegion,
-                        clientId = config.tuyaClientId,
-                        secret = config.tuyaClientSecret,
-                        homeId = config.tuyaHomeId,
-                        sceneId = binding.target,
-                        isV2Rule = binding.commandOrMethod == "v2"
-                    )
-                }
+                
                 first
             }
             ActionTargetType.WEBHOOK -> SwitchBotClient.sendWebhook(
