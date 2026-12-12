@@ -1,4 +1,13 @@
 package de.pr.camp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.Icon
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -136,8 +143,8 @@ fun CockpitSettingsDialog(
                             fontSize = 12.sp
                         )
                     }
-                    TextButton(onClick = onDismiss) {
-                        Text("Schließen", color = Color(0xFF94A3B8))
+                    Button(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color(0xFF94A3B8))
                     }
                 }
 
@@ -516,7 +523,7 @@ fun CockpitSettingsDialog(
                             colors = textFieldColors,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedButton(
+                        Button(
                             onClick = {
                                 val ssid = WifiPresenceStore.currentConnectedSsid(wifiCtx)
                                 if (!ssid.isNullOrBlank()) {
@@ -782,7 +789,7 @@ fun CockpitSettingsDialog(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.End
                                             ) {
-                                                OutlinedButton(
+                                                Button(
                                                     onClick = {
                                                         scope.launch {
                                                             isTestingSlot = slot
@@ -822,10 +829,10 @@ fun CockpitSettingsDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Abbrechen", color = Color(0xFF94A3B8))
+                    Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color(0xFFCBD5E1)), shape = RoundedCornerShape(10.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(20.dp))
                     }
                     Button(
                         onClick = { onSave(currentDraftConfig()) },
@@ -834,11 +841,10 @@ fun CockpitSettingsDialog(
                             contentColor = Color(0xFF0F172A)
                         ),
                         shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Speichern", fontWeight = FontWeight.Bold)
-                    }
+                    ) { Icon(Icons.Rounded.Check, contentDescription = "Save", modifier = Modifier.size(20.dp)) }
                 }
             }
         }
     }
 }
+

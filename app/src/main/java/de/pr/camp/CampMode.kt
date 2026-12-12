@@ -38,6 +38,8 @@ object CampModeStore {
     private const val PREFS = "camp_mode"
     private const val KEY_AT_HOME = "at_home"
     private const val KEY_MANUAL = "manual_mode"
+    private const val KEY_MANUAL_UNTIL = "manual_until_ms"
+    private const val MANUAL_TIMEOUT_MS = 6L * 60L * 60L * 1000L
     private const val KEY_START_H = "night_start_h"
     private const val KEY_START_M = "night_start_m"
     private const val KEY_END_H = "night_end_h"
@@ -47,18 +49,21 @@ object CampModeStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putBoolean(KEY_AT_HOME, atHome)
             remove(KEY_MANUAL)
+            remove(KEY_MANUAL_UNTIL)
         }
     }
 
     fun setManual(context: Context, mode: CampMode) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString(KEY_MANUAL, mode.name)
+            putLong(KEY_MANUAL_UNTIL, System.currentTimeMillis() + MANUAL_TIMEOUT_MS)
         }
     }
 
     fun clearManual(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             remove(KEY_MANUAL)
+            remove(KEY_MANUAL_UNTIL)
         }
     }
 

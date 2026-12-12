@@ -1,4 +1,13 @@
 package de.pr.camp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.Icon
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
@@ -13,13 +22,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -439,7 +446,7 @@ fun PowerMeterCard(
                 )
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         val clean = draftId.trim()
                         deviceId = clean
@@ -449,14 +456,10 @@ fun PowerMeterCard(
                             scope.launch { refreshMeter(clean) }
                         }
                     }
-                ) {
-                    Text(l("Speichern", "Save"))
-                }
+                , colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8), contentColor = Color(0xFF0F172A)), shape = RoundedCornerShape(10.dp)) { Icon(Icons.Rounded.Check, contentDescription = "Save", modifier = Modifier.size(20.dp)) }
             },
-            dismissButton = {
-                TextButton(onClick = { showIdDialog = false }) {
-                    Text(l("Abbrechen", "Cancel"))
-                }
+            dismissButton = { Spacer(Modifier.width(8.dp));
+                Button(onClick = { showIdDialog = false }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color(0xFFCBD5E1)), shape = RoundedCornerShape(10.dp)) { Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(20.dp)) }
             }
         )
     }
@@ -561,3 +564,4 @@ private fun metricWatts(rows: List<MeterRow>, keys: List<String>): Double? {
 
     return match.display.replace(".", "").replace(",", ".").toDoubleOrNull()
 }
+

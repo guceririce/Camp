@@ -1,4 +1,8 @@
 package de.pr.camp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -69,7 +73,7 @@ fun LogDialog(onDismiss: () -> Unit) {
                 }
             }
         },
-        dismissButton = {
+        dismissButton = { Spacer(Modifier.width(8.dp));
             if (eintraege.isNotEmpty()) {
                 Surface(
                     shape = CircleShape,

@@ -1,4 +1,13 @@
 package de.pr.camp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.Icon
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
@@ -10,7 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,13 +26,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Power
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -317,7 +323,7 @@ fun SmartDevicesCard(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                TextButton(onClick = {
+                                Button(onClick = {
                                     scope.launch {
                                         val codes = TuyaCloudClient.deviceSwitchCodes(
                                             region = config.tuyaRegion,
@@ -349,10 +355,8 @@ fun SmartDevicesCard(
                     Text(l("Neu laden", "Reload"))
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) {
-                    Text(l("Fertig", "Done"))
-                }
+            dismissButton = { Spacer(Modifier.width(8.dp));
+                Button(onClick = { showAddDialog = false }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color(0xFFCBD5E1)), shape = RoundedCornerShape(10.dp)) { Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(20.dp)) }
             }
         )
     }
@@ -399,14 +403,10 @@ fun SmartDevicesCard(
                 TextButton(onClick = {
                     save(mine.filter { it.id != dev.id })
                     pendingRemove = null
-                }) {
-                    Text(l("Entfernen", "Remove"), color = SmartThingsVivid.Coral)
-                }
+                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7F1D1D), contentColor = Color(0xFFFCA5A5)), shape = RoundedCornerShape(10.dp)) { Icon(Icons.Rounded.Delete, contentDescription = "Delete", modifier = Modifier.size(20.dp)) }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingRemove = null }) {
-                    Text(l("Abbrechen", "Cancel"))
-                }
+            dismissButton = { Spacer(Modifier.width(8.dp));
+                Button(onClick = { pendingRemove = null }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color(0xFFCBD5E1)), shape = RoundedCornerShape(10.dp)) { Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(20.dp)) }
             }
         )
     }
@@ -513,5 +513,6 @@ private fun SmartLifeTile(
         }
     }
 }
+
 
 

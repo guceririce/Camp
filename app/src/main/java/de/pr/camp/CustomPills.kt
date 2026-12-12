@@ -1,4 +1,13 @@
 package de.pr.camp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.Icon
 
 import android.content.Context
 import android.content.Intent
@@ -41,6 +50,16 @@ object CustomPillStore {
         val def = if (slot == 1) "sensor:humidity" else "net:status"
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("pill_$slot", def) ?: def
     }
+        fun loadKwhPrice(context: Context): Double =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat("kwh_price", 0.45f).toDouble()
+        fun loadKwhOffset(context: Context): Double =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat("kwh_offset", 0f).toDouble()
+    fun saveKwhOffset(context: Context, offset: Double) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putFloat("kwh_offset", offset.toFloat()) }
+    }
+    fun saveKwhPrice(context: Context, price: Double) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putFloat("kwh_price", price.toFloat()) }
+    }
     fun saveKey(context: Context, slot: Int, key: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("pill_$slot", key) }
     }
@@ -62,6 +81,7 @@ object CustomPillStore {
         add(PillChoice("meter:voltage", "Netzspannung (V) – Stromzähler", "Stromzähler"))
         add(PillChoice("meter:current", "Stromstärke (A) – Stromzähler", "Stromzähler"))
         add(PillChoice("meter:kwh", "Gesamtverbrauch (kWh) – Stromzähler", "Stromzähler"))
+        add(PillChoice("meter:cost", "Stromkosten (€) – kWh-Preis wählen", "Stromzähler"))
         add(PillChoice("net:status", "TP-Link & Pixel Hotspot Status", "Netzwerk & System"))
         add(PillChoice("rules:count", "Aktive Automationen (Regeln)", "Netzwerk & System"))
         add(PillChoice("log:last", "Letzter Logbook-Eintrag", "Netzwerk & System"))
@@ -79,7 +99,7 @@ fun CustomStatusPill(
 ) {
     val context = LocalContext.current; val scope = rememberCoroutineScope()
     var selectedKey by remember { mutableStateOf(CustomPillStore.loadKey(context, slot)) }
-    var showPicker by remember { mutableStateOf(false) }
+    var showPicker by remember { mutableStateOf(false) }; var showPriceDialog by remember { mutableStateOf(false) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
     val meterRows = remember(selectedKey, showPicker) { PowerMeterStore.loadCachedRows(context) }
 
@@ -91,7 +111,20 @@ fun CustomStatusPill(
         selectedKey == "meter:limit" -> Triple("${(PowerMeterStore.loadCustomWarnWatts(context) ?: 500.0).toInt()} W", "Watt-Limit", SmartThingsVivid.Coral)
         selectedKey == "meter:voltage" -> Triple(findMetric(meterRows, listOf("cur_voltage", "voltage"), "V") ?: "-- V", "Spannung", SmartThingsVivid.BlueBright)
         selectedKey == "meter:current" -> Triple(findMetric(meterRows, listOf("cur_current", "current"), "A") ?: "-- A", "Strom", SmartThingsVivid.BlueBright)
-        selectedKey == "meter:kwh" -> Triple(findMetric(meterRows, listOf("totalenergy1", "total_energy1", "total_forward_energy", "add_ele"), "kWh") ?: "-- kWh", "Zähler", SmartThingsVivid.Cyan)
+        selectedKey == "meter:cost" -> {
+            val rawKwh = findMetric(meterRows, listOf("totalenergy1", "total_energy1", "total_forward_energy", "add_ele"), "") ?: ""
+            val kwhNum = rawKwh.replace(",", ".").replace("[^0-9.]".toRegex(), "").toDoubleOrNull()
+            val price = CustomPillStore.loadKwhPrice(context)
+            val offset = CustomPillStore.loadKwhOffset(context); val totalKwh = (kwhNum ?: 0.0) + offset; val costTxt = if (kwhNum != null || offset > 0.0) String.format(Locale.GERMANY, "%.2f €", totalKwh * price) else "-- €"
+            Triple(costTxt, String.format(Locale.GERMANY, "%.2f €/kWh", price), defaultAccent)
+        }
+                selectedKey == "meter:kwh" -> {
+            val rawKwh = findMetric(meterRows, listOf("totalenergy1", "total_energy1", "total_forward_energy", "add_ele"), "") ?: ""
+            val kwhNum = rawKwh.replace(",", ".").replace("[^0-9.]".toRegex(), "").toDoubleOrNull()
+            val offset = CustomPillStore.loadKwhOffset(context)
+            val txt = if (kwhNum != null) String.format(Locale.GERMANY, "%.1f kWh", kwhNum + offset) else "-- kWh"
+            Triple(txt, if (offset > 0.0) "Inkl. +${offset.toInt()} kWh" else "Zähler", SmartThingsVivid.Cyan)
+        }
         selectedKey == "net:status" -> {
             val pxOff = context.getSharedPreferences("camp_net_monitor", Context.MODE_PRIVATE).getBoolean("px_off", false)
             val tpOff = context.getSharedPreferences("camp_net_monitor", Context.MODE_PRIVATE).getBoolean("tp_off", false)
@@ -169,12 +202,62 @@ fun CustomStatusPill(
                             shape = RoundedCornerShape(10.dp),
                             color = if (ch.key == selectedKey) Color(0xFF10B981).copy(alpha = 0.22f) else Color(0xFF1E293B),
                             border = BorderStroke(1.dp, if (ch.key == selectedKey) Color(0xFF10B981) else Color.Transparent),
-                            modifier = Modifier.fillMaxWidth().clickable { selectedKey = ch.key; CustomPillStore.saveKey(context, slot, ch.key); actionFeedback = null; showPicker = false }
+                            modifier = Modifier.fillMaxWidth().clickable { selectedKey = ch.key; CustomPillStore.saveKey(context, slot, ch.key); actionFeedback = null; showPicker = false; if (ch.key == "meter:cost") showPriceDialog = true }
                         ) { Text(ch.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(10.dp)) }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showPicker = false }) { Text("Schließen", color = Color(0xFF94A3B8)) } }
+            confirmButton = { TextButton(onClick = { showPicker = false }) { Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color(0xFF94A3B8)) } }
+        )
+    }
+    if (showPriceDialog) {
+        var draftPrice by remember { mutableStateOf(String.format(Locale.GERMANY, "%.2f", CustomPillStore.loadKwhPrice(context))) }
+        var draftOffset by remember { mutableStateOf(String.format(Locale.GERMANY, "%.0f", CustomPillStore.loadKwhOffset(context))) }
+        AlertDialog(
+            onDismissRequest = { showPriceDialog = false },
+            containerColor = Color(0xFF0F172A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFCBD5E1),
+            title = { Text("Stromtarif & Start-Offset", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = draftPrice,
+                        onValueChange = { draftPrice = it },
+                        label = { Text("Preis pro kWh in € (z. B. 0,45)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = draftOffset,
+                        onValueChange = { draftOffset = it },
+                        label = { Text("Vor-Verbrauch Offset in kWh (z. B. 200)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = draftPrice.trim().replace(",", ".").toDoubleOrNull()
+                        val parsedOff = draftOffset.trim().replace(",", ".").toDoubleOrNull()
+                        if (parsed != null && parsed >= 0.0) CustomPillStore.saveKwhPrice(context, parsed)
+                        if (parsedOff != null && parsedOff >= 0.0) CustomPillStore.saveKwhOffset(context, parsedOff)
+                        showPriceDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8), contentColor = Color(0xFF0F172A)),
+                    shape = RoundedCornerShape(10.dp)
+                ) { Icon(Icons.Rounded.Check, contentDescription = "Save", modifier = Modifier.size(20.dp)) }
+            },
+            dismissButton = {
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { showPriceDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color(0xFFCBD5E1)),
+                    shape = RoundedCornerShape(10.dp)
+                ) { Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(20.dp)) }
+            }
         )
     }
 }
