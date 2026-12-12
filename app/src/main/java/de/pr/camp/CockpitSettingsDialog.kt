@@ -417,7 +417,7 @@ fun CockpitSettingsDialog(
                                         isLoadingTuya = false
                                         res.onSuccess { result ->
                                             tuyaHomeId = result.homeId
-                                            discoveredTuyaScenes = result.scenes
+                                            discoveredTuyaScenes = result.scenes; SavedSceneStore.save(ctx, result.scenes.map { SavedScene(it.sceneId, it.name, it.homeId, it.isV2Rule) })
                                             val updatedMap = actionsMap.toMutableMap()
                                             fun autoBind(slot: ActionSlot, keywords: List<String>) {
                                                 val current = updatedMap[slot] ?: ActionBinding()
@@ -543,7 +543,7 @@ fun CockpitSettingsDialog(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "3. Button-Aktionen belegen",
+                            text = "3. Heizungs-Automatik (EIN / AUS)",
                             color = Color(0xFF38BDF8),
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp

@@ -236,7 +236,7 @@ fun CockpitScreen(
             ), SmartAppItem(
                 "MTCam HD", "Rückfahrkamera", listOf("com.rt.mtcamhd"), SmartThingsVivid.Cyan
             ), SmartAppItem(
-                "LotusLamp X", "LED Streifen", listOf("com.szelk.ledlamp"), tiles.warmAccent
+                "LotusLamp X", "LED Streifen", listOf("com.szelk.ledlamppro", "com.szelk.ledlamp"), tiles.warmAccent
             ), SmartAppItem(
                 "Tether", "Wohnwagen WLAN", listOf("com.tplink.tether"), SmartThingsVivid.Emerald
             )
@@ -403,35 +403,23 @@ fun CockpitScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         )
                         {
-                            StatusBarPill(
+                            CustomStatusPill(
+                                slot = 1,
                                 modifier = Modifier.weight(1f),
-                                label = tempReading?.let {
-                                    String.format(Locale.GERMANY, "%.1f °C", it.temperatureCelsius)
-                                } ?: "--,- °C",
-                                sublabel = tempReading?.humidity?.let { "$it%" } ?: l(
-                                    "Sensor",
-                                    "Sensor"
-                                ),
-                                accent = tiles.warmAccent,
+                                config = config,
+                                tempReading = tempReading,
                                 cardBg = cardBg,
-                                isLoading = isRefreshingTemp,
-                                onClick = {
-                                    if (config.isTemperatureConfigured && !isRefreshingTemp) {
-                                        scope.launch { refreshTemperature() }
-                                    }
-                                }
+                                defaultAccent = tiles.warmAccent,
+                                onRefreshTemp = { if (config.isTemperatureConfigured && !isRefreshingTemp) scope.launch { refreshTemperature() } }
                             )
-                            StatusBarPill(
+                            CustomStatusPill(
+                                slot = 2,
                                 modifier = Modifier.weight(1f),
-                                label = l("Heizung", "Heater"),
-                                sublabel = if (heidenfeldOn) l("An", "On") else l("Aus", "Off"),
-                                accent = if (heidenfeldOn) SmartThingsVivid.Coral else SmartThingsVivid.BlueBright,
+                                config = config,
+                                tempReading = tempReading,
                                 cardBg = cardBg,
-                                onClick = {
-                                    applyAction(
-                                        if (heidenfeldOn) ControlActionType.HEIDENFELD_OFF else ControlActionType.HEIDENFELD_ON
-                                    )
-                                }
+                                defaultAccent = SmartThingsVivid.BlueBright,
+                                onRefreshTemp = { if (config.isTemperatureConfigured && !isRefreshingTemp) scope.launch { refreshTemperature() } }
                             )
                             StatusBarPill(
                                 modifier = Modifier.weight(1f),
@@ -1665,7 +1653,7 @@ private fun VividStatusPill(
 }
 
 @Composable
-private fun StatusBarPill(
+internal fun StatusBarPill(
     modifier: Modifier = Modifier,
     label: String,
     sublabel: String,

@@ -1,0 +1,180 @@
+package de.pr.camp
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+data class PillChoice(val key: String, val title: String, val group: String)
+
+object CustomPillStore {
+    private const val PREFS = "camp_custom_pills"
+    val appEntries = listOf(
+        Triple("smartlife", "Smart Life (App öffnen)", listOf("com.tuya.smartlife")),
+        Triple("switchbot", "SwitchBot (App öffnen)", listOf("com.theswitchbot.switchbot")),
+        Triple("wisemirror", "WiseMirror (Spiegel-App)", listOf("com.smartteam.smartmirror", "com.sagetech.mirroringapp")),
+        Triple("eseecloud", "EseeCloud (Kamera Außen)", listOf("com.juanvision.eseecloud30")),
+        Triple("cam720", "cam720 (Kamera Innen/Hof)", listOf("com.jooan.qiaoanzhilian.fmr.gp")),
+        Triple("mtcam", "MTCam HD (Rückfahrkamera)", listOf("com.rt.mtcamhd")),
+        Triple("lotuslamp", "LotusLamp X (LED Streifen)", listOf("com.szelk.ledlamppro", "com.szelk.ledlamp")),
+        Triple("tether", "TP-Link Tether (Wohnwagen WLAN)", listOf("com.tplink.tether"))
+    )
+    fun loadKey(context: Context, slot: Int): String {
+        val def = if (slot == 1) "sensor:humidity" else "net:status"
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("pill_$slot", def) ?: def
+    }
+    fun saveKey(context: Context, slot: Int, key: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("pill_$slot", key) }
+    }
+    fun launchApp(context: Context, id: String) {
+        val entry = appEntries.firstOrNull { it.first == id } ?: return
+        val pm = context.packageManager
+        for (pkg in entry.third) {
+            val intent = pm.getLaunchIntentForPackage(pkg)
+            if (intent != null) { context.startActivity(intent); return }
+        }
+        Toast.makeText(context, "${entry.second} nicht installiert", Toast.LENGTH_SHORT).show()
+    }
+    fun allChoices(context: Context): List<PillChoice> = buildList {
+        add(PillChoice("sensor:humidity", "Luftfeuchtigkeit (%) – SwitchBot", "Klima & Sensoren"))
+        add(PillChoice("sensor:temp", "Innentemperatur (°C) – SwitchBot", "Klima & Sensoren"))
+        add(PillChoice("thermostat:target", "Thermostat Soll-Temperatur (°C)", "Klima & Sensoren"))
+        add(PillChoice("meter:watts", "Aktuelle Leistung (W) – Stromzähler", "Stromzähler"))
+        add(PillChoice("meter:limit", "Eingestelltes Watt-Limit (W)", "Stromzähler"))
+        add(PillChoice("meter:voltage", "Netzspannung (V) – Stromzähler", "Stromzähler"))
+        add(PillChoice("meter:current", "Stromstärke (A) – Stromzähler", "Stromzähler"))
+        add(PillChoice("meter:kwh", "Gesamtverbrauch (kWh) – Stromzähler", "Stromzähler"))
+        add(PillChoice("net:status", "TP-Link & Pixel Hotspot Status", "Netzwerk & System"))
+        add(PillChoice("rules:count", "Aktive Automationen (Regeln)", "Netzwerk & System"))
+        add(PillChoice("log:last", "Letzter Logbook-Eintrag", "Netzwerk & System"))
+        add(PillChoice("slot:on", "Heidenfeld EIN (Automatik-Aktion)", "Heizung & Hauptaktionen"))
+        add(PillChoice("slot:off", "Heidenfeld AUS (Automatik-Aktion)", "Heizung & Hauptaktionen"))
+        appEntries.forEach { add(PillChoice("app:${it.first}", it.second, "Kameras & Smart-Home-Apps")) }
+        MyDeviceStore.load(context).forEach { add(PillChoice("dev:${it.id}", "Plug: ${it.name} (Schalten)", "Smart Plugs")) }
+        SavedSceneStore.load(context).forEach { add(PillChoice("scene:${it.sceneId}", "Szene: ${it.name} (Auslösen)", "Smart-Life-Szenen")) }
+    }
+}
+@Composable
+fun CustomStatusPill(
+    slot: Int, modifier: Modifier = Modifier, config: CockpitConfig,
+    tempReading: SwitchBotTemperatureReading?, cardBg: Color, defaultAccent: Color, onRefreshTemp: () -> Unit
+) {
+    val context = LocalContext.current; val scope = rememberCoroutineScope()
+    var selectedKey by remember { mutableStateOf(CustomPillStore.loadKey(context, slot)) }
+    var showPicker by remember { mutableStateOf(false) }
+    var actionFeedback by remember { mutableStateOf<String?>(null) }
+    val meterRows = remember(selectedKey, showPicker) { PowerMeterStore.loadCachedRows(context) }
+
+    val display: Triple<String, String, Color> = when {
+        selectedKey == "sensor:humidity" -> Triple(tempReading?.humidity?.let { "$it %" } ?: "-- %", "Feuchte", SmartThingsVivid.Cyan)
+        selectedKey == "sensor:temp" -> Triple(tempReading?.let { String.format(Locale.GERMANY, "%.1f °C", it.temperatureCelsius) } ?: "--,- °C", "Innen", defaultAccent)
+        selectedKey == "thermostat:target" -> Triple(config.thermostat.toString().substringAfter("=").substringBefore(",").substringBefore(")") + " °C", if (config.thermostat.enabled) "Soll (Aktiv)" else "Soll (Aus)", SmartThingsVivid.Cyan)
+        selectedKey == "meter:watts" -> Triple(findMetric(meterRows, listOf("cur_power", "power", "active_power"), "W") ?: "-- W", "Leistung", defaultAccent)
+        selectedKey == "meter:limit" -> Triple("${(PowerMeterStore.loadCustomWarnWatts(context) ?: 500.0).toInt()} W", "Watt-Limit", SmartThingsVivid.Coral)
+        selectedKey == "meter:voltage" -> Triple(findMetric(meterRows, listOf("cur_voltage", "voltage"), "V") ?: "-- V", "Spannung", SmartThingsVivid.BlueBright)
+        selectedKey == "meter:current" -> Triple(findMetric(meterRows, listOf("cur_current", "current"), "A") ?: "-- A", "Strom", SmartThingsVivid.BlueBright)
+        selectedKey == "meter:kwh" -> Triple(findMetric(meterRows, listOf("totalenergy1", "total_energy1", "total_forward_energy", "add_ele"), "kWh") ?: "-- kWh", "Zähler", SmartThingsVivid.Cyan)
+        selectedKey == "net:status" -> {
+            val pxOff = context.getSharedPreferences("camp_net_monitor", Context.MODE_PRIVATE).getBoolean("px_off", false)
+            val tpOff = context.getSharedPreferences("camp_net_monitor", Context.MODE_PRIVATE).getBoolean("tp_off", false)
+            if (pxOff) Triple("Offline", "Pixel WLAN", SmartThingsVivid.Coral) else if (tpOff) Triple("TP-Link!", "Router Off", SmartThingsVivid.Coral) else Triple("Netz OK", "TP & Pixel", Color(0xFF10B981))
+        }
+        selectedKey == "rules:count" -> {
+            val raw = context.getSharedPreferences("camp_rules", Context.MODE_PRIVATE).getString("rules", "") ?: ""
+            Triple("${"\"enabled\":true".toRegex().findAll(raw).count()} Aktiv", "Regeln", SmartThingsVivid.BlueBright)
+        }
+        selectedKey == "log:last" -> {
+            val raw = context.getSharedPreferences("camp_log", Context.MODE_PRIVATE).getString("entries", "") ?: ""
+            Triple("Logbook", raw.lineSequence().firstOrNull { it.isNotBlank() }?.substringAfter("|", "Logbook")?.take(14) ?: "Leer", SmartThingsVivid.Cyan)
+        }
+        selectedKey == "slot:on" -> Triple("Heizer EIN", actionFeedback ?: "Tippen: Start", SmartThingsVivid.Coral)
+        selectedKey == "slot:off" -> Triple("Heizer AUS", actionFeedback ?: "Tippen: Stop", SmartThingsVivid.BlueBright)
+        selectedKey.startsWith("app:") -> {
+            val name = CustomPillStore.appEntries.firstOrNull { it.first == selectedKey.removePrefix("app:") }?.second?.substringBefore(" (") ?: "App"
+            Triple(name, "App öffnen", SmartThingsVivid.Violet)
+        }
+        selectedKey.startsWith("dev:") -> {
+            val dev = MyDeviceStore.load(context).firstOrNull { it.id == selectedKey.removePrefix("dev:") }
+            Triple(dev?.name ?: "Plug", actionFeedback ?: "Tippen: Aus/An", SmartThingsVivid.BlueBright)
+        }
+        selectedKey.startsWith("scene:") -> {
+            val sc = SavedSceneStore.load(context).firstOrNull { it.sceneId == selectedKey.removePrefix("scene:") }
+            Triple(sc?.name ?: "Szene", actionFeedback ?: "Tippen: Start", Color(0xFF10B981))
+        }
+        else -> Triple("Auswählen", "Pill $slot", defaultAccent)
+    }
+    val (label, sublabel, accent) = display
+
+    StatusBarPill(
+        modifier = modifier, label = label, sublabel = sublabel, accent = accent, cardBg = cardBg,
+        onClick = {
+            when {
+                selectedKey == "slot:on" -> scope.launch { actionFeedback = "Läuft..."; actionFeedback = if (ActionRunner.run(context, ActionSlot.HEIDENFELD_ON).isSuccess) "Gesendet" else "Fehler" }
+                selectedKey == "slot:off" -> scope.launch { actionFeedback = "Läuft..."; actionFeedback = if (ActionRunner.run(context, ActionSlot.HEIDENFELD_OFF).isSuccess) "Gesendet" else "Fehler" }
+                selectedKey.startsWith("app:") -> CustomPillStore.launchApp(context, selectedKey.removePrefix("app:"))
+                selectedKey.startsWith("dev:") -> {
+                    val dev = MyDeviceStore.load(context).firstOrNull { it.id == selectedKey.removePrefix("dev:") }
+                    if (dev != null && config.isTuyaConfigured) scope.launch {
+                        actionFeedback = "Schaltet..."
+                        val st = TuyaCloudClient.deviceStatus(config.tuyaRegion, config.tuyaClientId, config.tuyaClientSecret, dev.id).getOrNull()
+                        val nextOn = st?.get(dev.switchCode)?.equals("true", ignoreCase = true) != true
+                        val ok = TuyaCloudClient.switchDevice(config.tuyaRegion, config.tuyaClientId, config.tuyaClientSecret, dev.id, dev.switchCode, nextOn).isSuccess
+                        actionFeedback = if (ok) (if (nextOn) "An" else "Aus") else "Fehler"
+                    } else showPicker = true
+                }
+                selectedKey.startsWith("scene:") -> {
+                    val sc = SavedSceneStore.load(context).firstOrNull { it.sceneId == selectedKey.removePrefix("scene:") }
+                    if (sc != null && config.isTuyaConfigured) scope.launch {
+                        actionFeedback = "Startet..."
+                        val ok = TuyaCloudClient.triggerScene(config.tuyaRegion, config.tuyaClientId, config.tuyaClientSecret, sc.homeId.ifBlank { config.tuyaHomeId }, sc.sceneId, sc.isV2Rule).isSuccess
+                        actionFeedback = if (ok) "Gesendet" else "Fehler"
+                    } else showPicker = true
+                }
+                else -> { if (selectedKey.startsWith("sensor:")) onRefreshTemp(); showPicker = true }
+            }
+        },
+        onLongClick = { showPicker = true }
+    )
+
+    if (showPicker) {
+        val choices = remember { CustomPillStore.allChoices(context) }
+        AlertDialog(
+            onDismissRequest = { showPicker = false }, containerColor = Color(0xFF0F172A), titleContentColor = Color.White, textContentColor = Color(0xFFCBD5E1),
+            title = { Text("Pill $slot frei belegen", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Kurzer Tipp: Ausführen/Öffnen • Langer Druck: Pill ändern", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                    var lastGroup = ""
+                    choices.forEach { ch ->
+                        if (ch.group != lastGroup) { lastGroup = ch.group; Text(ch.group, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (ch.key == selectedKey) Color(0xFF10B981).copy(alpha = 0.22f) else Color(0xFF1E293B),
+                            border = BorderStroke(1.dp, if (ch.key == selectedKey) Color(0xFF10B981) else Color.Transparent),
+                            modifier = Modifier.fillMaxWidth().clickable { selectedKey = ch.key; CustomPillStore.saveKey(context, slot, ch.key); actionFeedback = null; showPicker = false }
+                        ) { Text(ch.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(10.dp)) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPicker = false }) { Text("Schließen", color = Color(0xFF94A3B8)) } }
+        )
+    }
+}

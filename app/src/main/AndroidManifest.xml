@@ -16,6 +16,7 @@
         <package android:name="com.juanvision.eseecloud30"/>
         <package android:name="com.jooan.qiaoanzhilian.fmr.gp"/>
         <package android:name="com.rt.mtcamhd"/>
+        <package android:name="com.szelk.ledlamppro"/>
         <package android:name="com.szelk.ledlamp"/>
         <package android:name="com.tplink.tether"/>
     </queries>

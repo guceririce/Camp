@@ -184,7 +184,7 @@ fun PowerMeterCard(
 
             val powerWatts = metricWatts(parsed, listOf("cur_power", "power", "active_power"))
             val warnWatts =
-                metricWatts(parsed, listOf("warn_power", "warnpower", "alarm_power")) ?: 500.0
+                customWarn ?: PowerMeterStore.loadCustomWarnWatts(context) ?: metricWatts(parsed, listOf("warn_power", "warnpower", "alarm_power")) ?: 500.0
             if (powerWatts != null) {
                 if (powerWatts > warnWatts && !warnAlertSent) {
                     warnAlertSent = true
@@ -401,6 +401,24 @@ fun PowerMeterCard(
                     }
                 }
             }
+            val activeLimit = (customWarn ?: 500.0).toInt()
+            androidx.compose.foundation.lazy.LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(10) { idx ->
+                    val step = (idx + 1) * 500
+                    val sel = activeLimit == step
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (sel) warm.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.06f),
+                        border = BorderStroke(1.dp, if (sel) warm else Color.White.copy(alpha = 0.12f)),
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                            customWarn = step.toDouble()
+                            PowerMeterStore.saveCustomWarnWatts(context, step.toDouble())
+                            warnAlertSent = false
+                            context.getSharedPreferences("camp_power_alert_bg", android.content.Context.MODE_PRIVATE).edit().putBoolean("sent", false).apply()
+                        }
+                    ) { Text("$step W", style = MaterialTheme.typography.labelMedium, color = if (sel) warm else sub, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) }
+                }
+            }
         }
     }
     if (showIdDialog) {
@@ -523,7 +541,7 @@ private fun formatMeterRow(code: String, raw: String, spec: SpecInfo?): MeterRow
     }
 }
 
-private fun findMetric(rows: List<MeterRow>, keys: List<String>, fallbackUnit: String): String? {
+internal fun findMetric(rows: List<MeterRow>, keys: List<String>, fallbackUnit: String): String? {
     val match = keys.firstNotNullOfOrNull { key ->
         rows.firstOrNull { it.code.equals(key, ignoreCase = true) }
     } ?: rows.firstOrNull { row ->
