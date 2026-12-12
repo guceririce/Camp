@@ -653,6 +653,61 @@ object TuyaCloudClient {
         "Extern (Knopf, Timer oder Stromunterbrechung)"
     }
 
+    suspend fun sendRawCommand(region: TuyaRegion, clientId: String, secret: String, deviceId: String, code: String, value: Any): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val id = clientId.trim(); val sec = secret.trim(); val dev = deviceId.trim()
+            val token = fetchToken(region.baseUrl, id, sec).first
+            val cmd = JSONObject().put("code", code).put("value", value)
+            val body = JSONObject().put("commands", JSONArray().put(cmd)).toString()
+            val root = signedRequest(region.baseUrl, "/v1.0/iot-03/devices/$dev/commands", "POST", id, sec, token, body)
+            if (!root.optBoolean("success", false)) error(root.optString("msg", "Befehl fehlgeschlagen"))
+        }
+    }
+
+    data class TuyaTimerItem(val id: String, val time: String, val loops: String, val turnOn: Boolean, val enabled: Boolean)
+
+    suspend fun fetchDeviceTimers(region: TuyaRegion, clientId: String, secret: String, deviceId: String): List<TuyaTimerItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            val id = clientId.trim(); val sec = secret.trim(); val dev = deviceId.trim()
+            val token = fetchToken(region.baseUrl, id, sec).first
+            val root = signedRequest(region.baseUrl, "/v1.0/devices/$dev/timers", "GET", id, sec, token, null)
+            val arr = root.optJSONArray("result") ?: return@withContext emptyList()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val cat = arr.getJSONObject(i)
+                    val groups = cat.optJSONArray("groups") ?: continue
+                    for (g in 0 until groups.length()) {
+                        val grp = groups.getJSONObject(g)
+                        val timers = grp.optJSONArray("timers") ?: continue
+                        for (t in 0 until timers.length()) {
+                            val item = timers.getJSONObject(t)
+                            val dps = item.optJSONObject("dps")
+                            val firstKey = dps?.keys()?.asSequence()?.firstOrNull()
+                            val turnOn = if (firstKey != null) dps.optBoolean(firstKey, false) else false
+                            add(TuyaTimerItem(
+                                id = item.optString("timer_id", grp.optString("id", "$t")),
+                                time = item.optString("time", "00:00"),
+                                loops = item.optString("loops", "0000000"),
+                                turnOn = turnOn,
+                                enabled = item.optInt("status", 1) == 1
+                            ))
+                        }
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun setDeviceTimerStatus(region: TuyaRegion, clientId: String, secret: String, deviceId: String, timerId: String, enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val id = clientId.trim(); val sec = secret.trim(); val dev = deviceId.trim()
+            val token = fetchToken(region.baseUrl, id, sec).first
+            val body = JSONObject().put("status", if (enabled) 1 else 0).toString()
+            val root = signedRequest(region.baseUrl, "/v1.0/devices/$dev/timers/$timerId", "PUT", id, sec, token, body)
+            root.optBoolean("success", false)
+        }.getOrDefault(false)
+    }
+
     private fun sha256Hex(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }

@@ -1,4 +1,7 @@
 package de.pr.camp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
@@ -362,56 +365,15 @@ fun SmartDevicesCard(
     }
     pendingRemove?.let { dev ->
         val idx = mine.indexOfFirst { it.id == dev.id }
-        AlertDialog(
-            onDismissRequest = { pendingRemove = null },
-            containerColor = card,
-            titleContentColor = txt,
-            textContentColor = sub,
-            title = { Text(dev.name) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (idx > 0) {
-                        TextButton(onClick = {
-                            val copy = mine.toMutableList()
-                            copy.removeAt(idx)
-                            copy.add(idx - 1, dev)
-                            save(copy)
-                            pendingRemove = null
-                        }) {
-                            Text(l("Nach vorne", "Move earlier"), color = accent)
-                        }
-                    }
-                    if (idx in 0 until mine.lastIndex) {
-                        TextButton(onClick = {
-                            val copy = mine.toMutableList()
-                            copy.removeAt(idx)
-                            copy.add(idx + 1, dev)
-                            save(copy)
-                            pendingRemove = null
-                        }) {
-                            Text(l("Nach hinten", "Move later"), color = accent)
-                        }
-                    }
-                    Text(
-                        text = l("Kachel aus der App entfernen?", "Remove tile from the app?"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = sub
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    save(mine.filter { it.id != dev.id })
-                    pendingRemove = null
-                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7F1D1D), contentColor = Color(0xFFFCA5A5)), shape = RoundedCornerShape(10.dp)) { Icon(Icons.Rounded.Delete, contentDescription = "Delete", modifier = Modifier.size(20.dp)) }
-            },
-            dismissButton = { Spacer(Modifier.width(8.dp));
-                Button(onClick = { pendingRemove = null }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color(0xFFCBD5E1)), shape = RoundedCornerShape(10.dp)) { Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(20.dp)) }
-            }
+        DeviceDetailFullScreen(
+            dev = dev, index = idx, totalCount = mine.size, config = config, accent = accent,
+            onMoveEarlier = { val copy = mine.toMutableList(); copy.removeAt(idx); copy.add(idx - 1, dev); save(copy); pendingRemove = null },
+            onMoveLater = { val copy = mine.toMutableList(); copy.removeAt(idx); copy.add(idx + 1, dev); save(copy); pendingRemove = null },
+            onDeleteDevice = { save(mine.filterNot { it.id == dev.id }); pendingRemove = null },
+            onDismiss = { pendingRemove = null }
         )
     }
 }
-
 @OptIn(ExperimentalFoundationApi::class)
 
 @Composable

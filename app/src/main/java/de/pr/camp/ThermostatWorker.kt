@@ -82,7 +82,7 @@ class ThermostatWorker(
             }
         }
 
-        if (lastSent == slot) {
+        if (false) {
             AppLog.add(
                 ctx,
                 "Thermostat",

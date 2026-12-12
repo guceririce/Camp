@@ -40,6 +40,14 @@ object DeviceStateMonitor {
                 val initText = if (isOn) "Überwachung aktiv: AN" else "Überwachung aktiv: AUS"
                 AppLog.add(context, dev.name, initText, ok = isOn)
             }
+            if (!isOn && dev.name.contains("Hama", ignoreCase = true)) {
+                val reOn = TuyaCloudClient.switchDevice(config.tuyaRegion, config.tuyaClientId, config.tuyaClientSecret, dev.id, dev.switchCode, true).isSuccess
+                if (reOn) {
+                    AppLog.add(context, dev.name, "Auto-Wiederherstellung: Sofort wieder eingeschaltet | Grund: Heizungs-Stromschutz", ok = true); GeminiRuleClient.analyzeHamaAndLogs(context).getOrNull()?.let { AppLog.add(context, "Gemini Diagnose", it, ok = true) }
+                    prefs.edit { putBoolean(key, true) }
+                    continue
+                }
+            }
             prefs.edit { putBoolean(key, isOn) }
         }
     }

@@ -7,6 +7,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Icon
 
 import android.content.Context
@@ -21,6 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.os.Build
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +66,15 @@ object CustomPillStore {
     fun saveKwhPrice(context: Context, price: Double) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putFloat("kwh_price", price.toFloat()) }
     }
+    fun loadHidden(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet("hidden_keys", emptySet()) ?: emptySet()
+    fun hideKey(context: Context, key: String) {
+        val next = loadHidden(context).toMutableSet().apply { add(key) }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putStringSet("hidden_keys", next) }
+    }
+    fun clearHidden(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { remove("hidden_keys") }
+    }
     fun saveKey(context: Context, slot: Int, key: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("pill_$slot", key) }
     }
@@ -72,7 +87,7 @@ object CustomPillStore {
         }
         Toast.makeText(context, "${entry.second} nicht installiert", Toast.LENGTH_SHORT).show()
     }
-    fun allChoices(context: Context): List<PillChoice> = buildList {
+    fun allChoices(context: Context): List<PillChoice> { val hidden = loadHidden(context); return buildList {
         add(PillChoice("sensor:humidity", "Luftfeuchtigkeit (%) – SwitchBot", "Klima & Sensoren"))
         add(PillChoice("sensor:temp", "Innentemperatur (°C) – SwitchBot", "Klima & Sensoren"))
         add(PillChoice("thermostat:target", "Thermostat Soll-Temperatur (°C)", "Klima & Sensoren"))
@@ -86,12 +101,15 @@ object CustomPillStore {
         add(PillChoice("net:status", "TP-Link & Pixel Hotspot Status", "Netzwerk & System"))
         add(PillChoice("rules:count", "Aktive Automationen (Regeln)", "Netzwerk & System"))
         add(PillChoice("log:last", "Letzter Logbook-Eintrag", "Netzwerk & System"))
+        val bt = CampBluetoothHelper.pairedDevices(context)
+        if (bt.isEmpty()) add(PillChoice("app:bt_settings", "Bluetooth öffnen (0 Geräte / Berechtigung)", "Bluetooth (Beamer / Audio)"))
+        bt.forEach { add(PillChoice("bt:${it.address}", "BT: ${it.name} (Verbinden)", "Bluetooth (Beamer / Audio)")) }
         add(PillChoice("slot:on", "Heidenfeld EIN (Automatik-Aktion)", "Heizung & Hauptaktionen"))
         add(PillChoice("slot:off", "Heidenfeld AUS (Automatik-Aktion)", "Heizung & Hauptaktionen"))
         appEntries.forEach { add(PillChoice("app:${it.first}", it.second, "Kameras & Smart-Home-Apps")) }
         MyDeviceStore.load(context).forEach { add(PillChoice("dev:${it.id}", "Plug: ${it.name} (Schalten)", "Smart Plugs")) }
         SavedSceneStore.load(context).forEach { add(PillChoice("scene:${it.sceneId}", "Szene: ${it.name} (Auslösen)", "Smart-Life-Szenen")) }
-    }
+    }.filterNot { it.key in hidden } }
 }
 @Composable
 fun CustomStatusPill(
@@ -100,7 +118,7 @@ fun CustomStatusPill(
 ) {
     val context = LocalContext.current; val scope = rememberCoroutineScope()
     var selectedKey by remember { mutableStateOf(CustomPillStore.loadKey(context, slot)) }
-    var showPicker by remember { mutableStateOf(false) }; var showPriceDialog by remember { mutableStateOf(false) }; var showWeatherDialog by remember { mutableStateOf(false) }; var outdoorTemp by remember { mutableStateOf(WeatherGuard.loadCachedOutdoorC(context)) }
+    var showPicker by remember { mutableStateOf(false) }; var btPermTick by remember { mutableIntStateOf(0) }; var hiddenTick by remember { mutableIntStateOf(0) }; val btPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { btPermTick++ }; var showPriceDialog by remember { mutableStateOf(false) }; var showWeatherDialog by remember { mutableStateOf(false) }; var outdoorTemp by remember { mutableStateOf(WeatherGuard.loadCachedOutdoorC(context)) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
     val meterRows = remember(selectedKey, showPicker) { PowerMeterStore.loadCachedRows(context) }
     LaunchedEffect(selectedKey, showWeatherDialog) { if (selectedKey == "weather:outdoor") outdoorTemp = WeatherGuard.fetchOutdoorTempC(context, config) }
@@ -153,6 +171,12 @@ fun CustomStatusPill(
             val name = CustomPillStore.appEntries.firstOrNull { it.first == selectedKey.removePrefix("app:") }?.second?.substringBefore(" (") ?: "App"
             Triple(name, "App öffnen", SmartThingsVivid.Violet)
         }
+        selectedKey.startsWith("bt:") -> {
+            val addr = selectedKey.removePrefix("bt:")
+            val btDev = CampBluetoothHelper.pairedDevices(context).firstOrNull { it.address.equals(addr, ignoreCase = true) }
+            val statusTxt = actionFeedback ?: if (btDev?.connected == true) "Verbunden" else "Tippen: Verb."
+            Triple(btDev?.name ?: "Bluetooth", statusTxt, if (btDev?.connected == true) Color(0xFF10B981) else SmartThingsVivid.BlueBright)
+        }
         selectedKey.startsWith("dev:") -> {
             val dev = MyDeviceStore.load(context).firstOrNull { it.id == selectedKey.removePrefix("dev:") }
             Triple(dev?.name ?: "Plug", actionFeedback ?: "Tippen: Aus/An", SmartThingsVivid.BlueBright)
@@ -172,7 +196,11 @@ fun CustomStatusPill(
                 selectedKey == "slot:on" -> scope.launch { actionFeedback = "Läuft..."; actionFeedback = if (ActionRunner.run(context, ActionSlot.HEIDENFELD_ON).isSuccess) "Gesendet" else "Fehler" }
                 selectedKey == "slot:off" -> scope.launch { actionFeedback = "Läuft..."; actionFeedback = if (ActionRunner.run(context, ActionSlot.HEIDENFELD_OFF).isSuccess) "Gesendet" else "Fehler" }
                 selectedKey.startsWith("app:") -> CustomPillStore.launchApp(context, selectedKey.removePrefix("app:"))
-                selectedKey.startsWith("dev:") -> {
+                selectedKey.startsWith("bt:") -> {
+                    val addr = selectedKey.removePrefix("bt:")
+                    CampBluetoothHelper.toggleConnect(context, addr) { resTxt -> actionFeedback = resTxt }
+                }
+        selectedKey.startsWith("dev:") -> {
                     val dev = MyDeviceStore.load(context).firstOrNull { it.id == selectedKey.removePrefix("dev:") }
                     if (dev != null && config.isTuyaConfigured) scope.launch {
                         actionFeedback = "Schaltet..."
@@ -197,26 +225,46 @@ fun CustomStatusPill(
     )
 
     if (showPicker) {
-        val choices = remember { CustomPillStore.allChoices(context) }
+        val choices = remember(btPermTick, hiddenTick) { CustomPillStore.allChoices(context) }
         AlertDialog(
             onDismissRequest = { showPicker = false }, containerColor = Color(0xFF0F172A), titleContentColor = Color.White, textContentColor = Color(0xFFCBD5E1),
             title = { Text("Pill $slot frei belegen", fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Kurzer Tipp: Ausführen/Öffnen • Langer Druck: Pill ändern", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                                        if (!CampBluetoothHelper.hasPermission(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Text("Bluetooth (Beamer / Audio)", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFF1D4ED8).copy(alpha = 0.28f),
+                            border = BorderStroke(1.dp, Color(0xFF38BDF8)),
+                            modifier = Modifier.fillMaxWidth().clickable { btPermLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) }
+                        ) {
+                            Text("Bluetooth-Geräte (Beamer) jetzt freigeben", fontSize = 13.sp, color = Color.White, modifier = Modifier.padding(10.dp))
+                        }
+                    }
+                    val hiddenCount = remember(hiddenTick) { CustomPillStore.loadHidden(context).size }
+                    if (hiddenCount > 0) { Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF1E293B), modifier = Modifier.fillMaxWidth().clickable { CustomPillStore.clearHidden(context); hiddenTick++ }) { Text("Ausgeblendete wiederherstellen ($hiddenCount)", fontSize = 12.sp, color = Color(0xFF38BDF8), modifier = Modifier.padding(10.dp)) } }
                     var lastGroup = ""
                     choices.forEach { ch ->
                         if (ch.group != lastGroup) { lastGroup = ch.group; Text(ch.group, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (ch.key == selectedKey) Color(0xFF10B981).copy(alpha = 0.22f) else Color(0xFF1E293B),
-                            border = BorderStroke(1.dp, if (ch.key == selectedKey) Color(0xFF10B981) else Color.Transparent),
-                            modifier = Modifier.fillMaxWidth().clickable { selectedKey = ch.key; CustomPillStore.saveKey(context, slot, ch.key); actionFeedback = null; showPicker = false; if (ch.key == "meter:cost") showPriceDialog = true; if (ch.key == "weather:outdoor") showWeatherDialog = true }
-                        ) { Text(ch.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(10.dp)) }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (ch.key == selectedKey) Color(0xFF10B981).copy(alpha = 0.22f) else Color(0xFF1E293B),
+                                border = BorderStroke(1.dp, if (ch.key == selectedKey) Color(0xFF10B981) else Color.Transparent),
+                                modifier = Modifier.weight(1f).clickable { selectedKey = ch.key; CustomPillStore.saveKey(context, slot, ch.key); actionFeedback = null; showPicker = false; if (ch.key == "meter:cost") showPriceDialog = true; if (ch.key == "weather:outdoor") showWeatherDialog = true }
+                            ) { Text(ch.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(10.dp)) }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFF7F1D1D),
+                                modifier = Modifier.size(38.dp).clickable { CustomPillStore.hideKey(context, ch.key); hiddenTick++ }
+                            ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp)) } }
+                        }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showPicker = false }) { Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color(0xFF94A3B8)) } }
+            confirmButton = { Button(onClick = { showPicker = false }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color(0xFFCBD5E1)), shape = RoundedCornerShape(10.dp)) { Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(20.dp)) } }
         )
     }
     if (showPriceDialog) {

@@ -90,24 +90,18 @@ fun RulesScreen(onBack: () -> Unit) {
     }
 
     if (showEditor) {
-        BackHandler { showEditor = false }
-        RuleEditorPage(
-            initial = editing,
-            devices = savedDevices,
-            onBack = { showEditor = false },
+        GoogleHomeRuleEditor(
+            initialRule = editing,
             onSave = { rule ->
                 val exists = rules.any { it.id == rule.id }
                 persist(if (exists) rules.map { if (it.id == rule.id) rule else it } else rules + rule)
                 showEditor = false
             },
-            onDelete = { id ->
-                persist(rules.filter { it.id != id })
-                showEditor = false
-            }
+            onDelete = editing?.let { ed -> { persist(rules.filter { it.id != ed.id }); showEditor = false } },
+            onCancel = { showEditor = false }
         )
         return
     }
-
     BackHandler(onBack = onBack)
 
     val home = remember { HomeFence.load(context) }
@@ -215,6 +209,14 @@ fun RulesScreen(onBack: () -> Unit) {
             ChipOption(filter == RuleFilter.SUN, l("Sonne", "Sun")) { filter = RuleFilter.SUN }
             ChipOption(filter == RuleFilter.GEOFENCE, "Geofence") { filter = RuleFilter.GEOFENCE }
         }
+
+        GeminiRuleCard(
+            onRuleCreated = { newRule ->
+                val updated = rules + newRule
+                rules = updated
+                RuleStore.save(context, updated)
+            }
+        )
 
         feedback?.let { msg ->
             Surface(

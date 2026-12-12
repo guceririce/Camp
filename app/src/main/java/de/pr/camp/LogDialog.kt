@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.AutoAwesome
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,7 +33,7 @@ import java.util.Locale
 fun LogDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     var eintraege by remember { mutableStateOf(AppLog.all(context)) }
-    var filterIdx by remember { mutableIntStateOf(0) }
+    var filterIdx by remember { mutableIntStateOf(0) }; val scope = rememberCoroutineScope(); var aiLoading by remember { mutableStateOf(false) }; var aiSummary by remember { mutableStateOf<String?>(null) }
     val filters = listOf("Alle", "Geräte", "Heizung", "Strom", "Fehler")
     val format = remember { SimpleDateFormat("dd.MM. • HH:mm:ss", Locale.GERMANY) }
 
@@ -55,7 +57,33 @@ fun LogDialog(onDismiss: () -> Unit) {
         title = {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Logbook", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("${filtered.size} Einträge", fontSize = 11.sp, color = Color(0xFF64748B))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${filtered.size}", fontSize = 11.sp, color = Color(0xFF64748B))
+                    Button(
+                        enabled = !aiLoading,
+                        onClick = {
+                            scope.launch {
+                                aiLoading = true
+                                val res = GeminiRuleClient.analyzeHamaAndLogs(context)
+                                aiLoading = false
+                                res.fold(
+                                    onSuccess = { txt ->
+                                        aiSummary = txt
+                                        AppLog.add(context, "Gemini Diagnose", txt, ok = true)
+                                        eintraege = AppLog.all(context)
+                                    },
+                                    onFailure = { aiSummary = it.message ?: "Fehler" }
+                                )
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B), contentColor = Color(0xFF38BDF8)),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        if (aiLoading) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFF38BDF8))
+                        else Icon(Icons.Rounded.AutoAwesome, contentDescription = "Gemini Analyse", modifier = Modifier.size(18.dp))
+                    }
+                }
             }
         },
         text = {
@@ -71,6 +99,16 @@ fun LogDialog(onDismiss: () -> Unit) {
                         ) {
                             Text(filters[idx], fontSize = 11.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, color = if (sel) Color(0xFF38BDF8) else Color(0xFF94A3B8), modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                         }
+                    }
+                }
+                if (aiSummary != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF172554),
+                        border = BorderStroke(1.dp, Color(0xFF38BDF8)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(aiSummary!!, fontSize = 12.sp, color = Color(0xFFE0F2FE), lineHeight = 17.sp, modifier = Modifier.padding(10.dp))
                     }
                 }
                 if (filtered.isEmpty()) {
