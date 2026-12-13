@@ -95,15 +95,15 @@ class ThermostatWorker(
         val hamaInitialStatus = if (hamaDev != null && config.isTuyaConfigured) {
             TuyaCloudClient.deviceStatus(config.tuyaRegion, config.tuyaClientId, config.tuyaClientSecret, hamaDev.id).getOrNull()
         } else null
-        val hamaIsOff = hamaInitialStatus?.get(hamaDev?.code ?: "switch_1")?.equals("false", ignoreCase = true) == true
+        val hamaIsOff = hamaInitialStatus?.get(hamaDev?.switchCode ?: "switch_1")?.equals("false", ignoreCase = true) == true
         if (hamaDev != null && hamaIsOff && config.isTuyaConfigured) {
-            val recover = TuyaCloudClient.sendSwitchCommand(
+            val recover = TuyaCloudClient.switchDevice(
                 region = config.tuyaRegion,
                 clientId = config.tuyaClientId,
                 secret = config.tuyaClientSecret,
                 deviceId = hamaDev.id,
-                code = hamaDev.code,
-                turnOn = true
+                code = hamaDev.switchCode,
+                on = true
             )
             val recMsg = if (recover.isSuccess) "${hamaDev.name} war aus -> automatisch wieder eingeschaltet" else "${hamaDev.name} war aus -> Wiedereinschalten fehlgeschlagen"
             AppLog.add(ctx, "Thermostat", recMsg, ok = recover.isSuccess)
