@@ -396,7 +396,7 @@ if (!isFlat) drawGlassBox(b.x, b.y + b.h * 0.82f, b.z, b.w + 0.06f, b.h * 0.18f,
                             drawGlassBox(b.x, 0f, b.z, b.w, 0.04f, b.d, Color(0xFF1E293B), 0.75f, isSel)
                             val hw = b.w / 2f - 0.06f; val hd = b.d / 2f - 0.06f
                             val postH = b.h - 0.25f
-                            val curtainCol = Color(0xFFEC4899)
+                            val curtainCol = Color(0xFFC8A2AA)
                             val zipCol = Color(0xFF0F172A)
                             // 4 Eckpfosten
                             listOf(-hw to -hd, hw to -hd, -hw to hd, hw to hd).forEach { (ox, oz) ->
