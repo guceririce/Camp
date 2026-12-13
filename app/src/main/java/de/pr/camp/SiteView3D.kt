@@ -351,18 +351,44 @@ drawGlassBox(b.x, b.y, b.z, b.w, b.h, b.d, b.color, al, isSel)
 if (!isFlat) drawGlassBox(b.x - b.w * 0.48f, b.y + 0.1f, b.z, 0.08f, b.h * 0.88f, b.d * 0.72f, Color(0xFFB45309), 0.90f, false)
 }
 "schuppen" -> {
-drawGlassBox(b.x, b.y, b.z, b.w, b.h, b.d, b.color, al, isSel)
-if (!isFlat) {
-when (b.rot % 4) {
-                                    0 -> drawGlassBox(b.x, b.y + 0.05f, b.z + b.d * 0.49f, b.w * 0.55f, b.h * 0.85f, 0.08f, Color(0xFF0F172A), 0.90f, false)
-                                    1 -> drawGlassBox(b.x + b.w * 0.49f, b.y + 0.05f, b.z, 0.08f, b.h * 0.85f, b.d * 0.55f, Color(0xFF0F172A), 0.90f, false)
-                                    2 -> drawGlassBox(b.x, b.y + 0.05f, b.z - b.d * 0.49f, b.w * 0.55f, b.h * 0.85f, 0.08f, Color(0xFF0F172A), 0.90f, false)
-                                    else -> drawGlassBox(b.x - b.w * 0.49f, b.y + 0.05f, b.z, 0.08f, b.h * 0.85f, b.d * 0.55f, Color(0xFF0F172A), 0.90f, false)
+                            drawGlassBox(b.x, b.y, b.z, b.w, b.h, b.d, b.color, al, isSel)
+                            val frameCol = Color(0xFFE2E8F0)
+                            val doorCol = Color(0xFF0F172A)
+                            when (b.rot % 4) {
+                                0 -> {
+                                    drawGlassBox(b.x, b.y + 0.04f, b.z + b.d * 0.49f, b.w * 0.62f, b.h * 0.88f, 0.06f, frameCol, 0.95f, false)
+                                    drawGlassBox(b.x, b.y + 0.04f, b.z + b.d * 0.50f, b.w * 0.52f, b.h * 0.82f, 0.06f, doorCol, 0.95f, false)
                                 }
-if (showRoofs) drawGlassBox(b.x, b.y + b.h, b.z, b.w + 0.18f, 0.26f, b.d + 0.18f, Color(0xFFF8FAFC), 0.72f, false)
-}
-}
-"box_lid" -> {
+                                1 -> {
+                                    drawGlassBox(b.x + b.w * 0.49f, b.y + 0.04f, b.z, 0.06f, b.h * 0.88f, b.d * 0.62f, frameCol, 0.95f, false)
+                                    drawGlassBox(b.x + b.w * 0.50f, b.y + 0.04f, b.z, 0.06f, b.h * 0.82f, b.d * 0.52f, doorCol, 0.95f, false)
+                                }
+                                2 -> {
+                                    drawGlassBox(b.x, b.y + 0.04f, b.z - b.d * 0.49f, b.w * 0.62f, b.h * 0.88f, 0.06f, frameCol, 0.95f, false)
+                                    drawGlassBox(b.x, b.y + 0.04f, b.z - b.d * 0.50f, b.w * 0.52f, b.h * 0.82f, 0.06f, doorCol, 0.95f, false)
+                                }
+                                else -> {
+                                    drawGlassBox(b.x - b.w * 0.49f, b.y + 0.04f, b.z, 0.06f, b.h * 0.88f, b.d * 0.62f, frameCol, 0.95f, false)
+                                    drawGlassBox(b.x - b.w * 0.50f, b.y + 0.04f, b.z, 0.06f, b.h * 0.82f, b.d * 0.52f, doorCol, 0.95f, false)
+                                }
+                            }
+                            if (!isFlat && showRoofs) {
+                                val sx0 = b.x - (b.w + 0.16f) / 2f; val sx1 = b.x + (b.w + 0.16f) / 2f
+                                val sz0 = b.z - (b.d + 0.16f) / 2f; val sz1 = b.z + (b.d + 0.16f) / 2f
+                                val sp0 = proj(sx0, b.y + b.h, sz0).first; val sp1 = proj(sx1, b.y + b.h, sz0).first
+                                val sp2 = proj(sx1, b.y + b.h, sz1).first; val sp3 = proj(sx0, b.y + b.h, sz1).first
+                                val srBack = proj(b.x, b.y + b.h + 0.36f, sz0).first; val srFront = proj(b.x, b.y + b.h + 0.36f, sz1).first
+                                val lSlope = Path().apply { moveTo(sp0.x, sp0.y); lineTo(sp3.x, sp3.y); lineTo(srFront.x, srFront.y); lineTo(srBack.x, srBack.y); close() }
+                                val rSlope = Path().apply { moveTo(sp1.x, sp1.y); lineTo(sp2.x, sp2.y); lineTo(srFront.x, srFront.y); lineTo(srBack.x, srBack.y); close() }
+                                val bGable = Path().apply { moveTo(sp0.x, sp0.y); lineTo(sp1.x, sp1.y); lineTo(srBack.x, srBack.y); close() }
+                                val fGable = Path().apply { moveTo(sp3.x, sp3.y); lineTo(sp2.x, sp2.y); lineTo(srFront.x, srFront.y); close() }
+                                listOf(lSlope to 0.84f, rSlope to 0.72f, bGable to 0.80f, fGable to 0.96f).forEach { (path, f) ->
+                                    drawPath(path, shade(Color(0xFFCBD5E1), f, 0.90f))
+                                    drawPath(path, Color(0x55FFFFFF), style = Stroke(width = 1f))
+                                }
+                            }
+                        }
+                        "box_lid" -> {
 drawGlassBox(b.x, b.y, b.z, b.w, b.h * 0.82f, b.d, b.color, al, isSel)
 if (!isFlat) drawGlassBox(b.x, b.y + b.h * 0.82f, b.z, b.w + 0.06f, b.h * 0.18f, b.d + 0.06f, Color(0xFF1E6B52), 0.88f, false)
 }
