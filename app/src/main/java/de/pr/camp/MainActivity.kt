@@ -379,6 +379,8 @@ fun CockpitScreen(
             .fillMaxSize()
             .then(screenModifier)
     ) { innerPadding ->
+        var pullRefreshing by remember { mutableStateOf(false) }
+        LaunchedEffect(pullRefreshing) { if (pullRefreshing) { kotlinx.coroutines.delay(1200L); pullRefreshing = false } }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -387,11 +389,19 @@ fun CockpitScreen(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         var switched = false
-                        while (!switched) {
+                        var pulled = false
+                        while (!switched && !pulled) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val ch = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!ch.pressed) break
                             val dx = ch.position.x - down.position.x
+                            val dy = ch.position.y - down.position.y
+                            if (dy > 110f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.6f && down.position.y < 650f) {
+                                pulled = true
+                                pullRefreshing = true
+                                refreshTick++
+                                break
+                            }
                             val dy = ch.position.y - down.position.y
                             if (kotlin.math.abs(dx) > 65f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
                                 val order = SmartThingsTab.entries
