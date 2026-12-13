@@ -399,10 +399,9 @@ fun CockpitScreen(
                             if (dy > 110f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.6f && down.position.y < 650f) {
                                 pulled = true
                                 pullRefreshing = true
-                                refreshTick++
+                                scope.launch { refreshTemperature() }
                                 break
                             }
-                            val dy = ch.position.y - down.position.y
                             if (kotlin.math.abs(dx) > 65f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
                                 val order = SmartThingsTab.entries
                                 val cur = order.indexOf(activeTab)
