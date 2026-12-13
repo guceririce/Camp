@@ -1,5 +1,12 @@
 package de.pr.camp
 
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+
 
 import android.content.Context
 import android.os.Bundle
@@ -380,11 +387,42 @@ fun CockpitScreen(
             .then(screenModifier)
     ) { innerPadding ->
         var pullRefreshing by remember { mutableStateOf(false) }
-        LaunchedEffect(pullRefreshing) { if (pullRefreshing) { kotlinx.coroutines.delay(1200L); pullRefreshing = false } }
-        LazyColumn(
+        var pullOffset by remember { mutableFloatStateOf(0f) }
+        LaunchedEffect(pullRefreshing) {
+            if (pullRefreshing) {
+                try {
+                    refreshTemperature()
+                    Toast.makeText(context, "Aktualisiert", Toast.LENGTH_SHORT).show()
+                } finally {
+                    kotlinx.coroutines.delay(1950L)
+                    pullRefreshing = false
+                    pullOffset = 0f
+                }
+            }
+        }
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+        ) {
+            if (pullRefreshing) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF151C24),
+                    border = BorderStroke(1.dp, SmartThingsVivid.BlueBright.copy(alpha = 0.55f)),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.padding(8.dp).size(22.dp),
+                        strokeWidth = 2.5.dp,
+                        color = SmartThingsVivid.BlueBright
+                    )
+                }
+            }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { translationY = if (pullRefreshing) 115f else pullOffset }
                 .pointerInput(activeTab) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -395,13 +433,14 @@ fun CockpitScreen(
                             val ch = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!ch.pressed) break
                             val dx = ch.position.x - down.position.x
-                            val dy = ch.position.y - down.position.y
-                            if (dy > 75f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.3f && down.position.y < 1500f) {
+                            val dyCheck = ch.position.y - down.position.y
+                            if (dyCheck > 85f && kotlin.math.abs(dyCheck) > kotlin.math.abs(dx) * 1.4f && down.position.y < 1400f && !pullRefreshing) {
                                 pulled = true
                                 pullRefreshing = true
-                                scope.launch { refreshTemperature(); Toast.makeText(context, "Aktualisiert", Toast.LENGTH_SHORT).show() }
                                 break
                             }
+                            val dy = ch.position.y - down.position.y
+
                             if (kotlin.math.abs(dx) > 65f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
                                 val order = SmartThingsTab.entries
                                 val cur = order.indexOf(activeTab)
@@ -1127,6 +1166,7 @@ fun CockpitScreen(
                         onSuccess = { msg -> "OK: $msg" },
                         onFailure = { err -> "Fehler: ${err.message}" })
                 })
+        }
         }
     }
 

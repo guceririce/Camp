@@ -155,7 +155,7 @@ fun CustomStatusPill(
         selectedKey == "net:status" -> {
             val pxOff = context.getSharedPreferences("camp_net_monitor", Context.MODE_PRIVATE).getBoolean("px_off", false)
             val tpOff = context.getSharedPreferences("camp_net_monitor", Context.MODE_PRIVATE).getBoolean("tp_off", false)
-            if (pxOff) Triple("Offline", "Pixel WLAN", SmartThingsVivid.Coral) else if (tpOff) Triple("TP-Link!", "Router Off", SmartThingsVivid.Coral) else Triple("Netz OK", "TP & Pixel", Color(0xFF10B981))
+            if (pxOff) Triple("Offline", "Pixel WLAN", SmartThingsVivid.Coral) else if (tpOff) Triple("TP-Link!", "Router Off", SmartThingsVivid.Coral) else Triple("Online", "TP-Link · Pixel", Color(0xFF10B981))
         }
         selectedKey == "rules:count" -> {
             val raw = context.getSharedPreferences("camp_rules", Context.MODE_PRIVATE).getString("rules", "") ?: ""
