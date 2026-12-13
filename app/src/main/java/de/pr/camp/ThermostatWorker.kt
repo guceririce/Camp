@@ -4,10 +4,11 @@ import android.content.Context
 import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
+import java.util.Calendar
 import androidx.work.ListenableWorker.Result as WorkResult
 import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.Locale
@@ -200,10 +201,29 @@ object ThermostatStateStore {
 }
 
 object ThermostatScheduler {
-    private const val JOB_NAME = "thermostat_background"
+    private const val JOB_NAME = "thermostat_background_exact"
+
+    fun millisUntilNextQuarterHour(nowMillis: Long = System.currentTimeMillis()): Long {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val min = cal.get(Calendar.MINUTE)
+        val nextQuarterMin = ((min / 15) + 1) * 15
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        if (nextQuarterMin >= 60) {
+            cal.add(Calendar.HOUR_OF_DAY, 1)
+            cal.set(Calendar.MINUTE, 0)
+        } else {
+            cal.set(Calendar.MINUTE, nextQuarterMin)
+        }
+        return (cal.timeInMillis - nowMillis).coerceAtLeast(5_000L)
+    }
 
     fun schedule(context: Context) {
-        val anfrage = PeriodicWorkRequestBuilder<ThermostatWorker>(15, TimeUnit.MINUTES)
+        val wm = WorkManager.getInstance(context)
+        wm.cancelUniqueWork("thermostat_background")
+        val delayMs = millisUntilNextQuarterHour()
+        val anfrage = OneTimeWorkRequestBuilder<ThermostatWorker>()
+            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -211,10 +231,16 @@ object ThermostatScheduler {
             )
             .build()
 
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        wm.enqueueUniqueWork(
             JOB_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
+            ExistingWorkPolicy.REPLACE,
             anfrage
         )
+    }
+
+    fun cancel(context: Context) {
+        val wm = WorkManager.getInstance(context)
+        wm.cancelUniqueWork("thermostat_background")
+        wm.cancelUniqueWork(JOB_NAME)
     }
 }
