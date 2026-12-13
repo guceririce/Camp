@@ -1,6 +1,10 @@
 package de.pr.camp
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -88,6 +92,23 @@ class ThermostatWorker(
         stPrefs.edit().putFloat("prev_temp", temp.toFloat()).apply()
 
         val hamaDev = MyDeviceStore.load(ctx).firstOrNull { it.name.contains("Hama", ignoreCase = true) }
+        val hamaInitialStatus = if (hamaDev != null && config.isTuyaConfigured) {
+            TuyaCloudClient.deviceStatus(config.tuyaRegion, config.tuyaClientId, config.tuyaClientSecret, hamaDev.id).getOrNull()
+        } else null
+        val hamaIsOff = hamaInitialStatus?.get(hamaDev?.code ?: "switch_1")?.equals("false", ignoreCase = true) == true
+        if (hamaDev != null && hamaIsOff && config.isTuyaConfigured) {
+            val recover = TuyaCloudClient.sendSwitchCommand(
+                region = config.tuyaRegion,
+                clientId = config.tuyaClientId,
+                secret = config.tuyaClientSecret,
+                deviceId = hamaDev.id,
+                code = hamaDev.code,
+                turnOn = true
+            )
+            val recMsg = if (recover.isSuccess) "${hamaDev.name} war aus -> automatisch wieder eingeschaltet" else "${hamaDev.name} war aus -> Wiedereinschalten fehlgeschlagen"
+            AppLog.add(ctx, "Thermostat", recMsg, ok = recover.isSuccess)
+            AppNotifier.show(ctx, "Hama Plug Schutz", recMsg)
+        }
         val hamaStatus = if (hamaDev != null && config.isTuyaConfigured) {
             TuyaCloudClient.deviceStatus(config.tuyaRegion, config.tuyaClientId, config.tuyaClientSecret, hamaDev.id).getOrNull()
         } else null
@@ -202,8 +223,9 @@ object ThermostatStateStore {
 
 object ThermostatScheduler {
     private const val JOB_NAME = "thermostat_background_exact"
+    private const val REQ_CODE = 4415
 
-    fun millisUntilNextQuarterHour(nowMillis: Long = System.currentTimeMillis()): Long {
+    fun nextQuarterHourMillis(nowMillis: Long = System.currentTimeMillis()): Long {
         val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
         val min = cal.get(Calendar.MINUTE)
         val nextQuarterMin = ((min / 15) + 1) * 15
@@ -215,13 +237,38 @@ object ThermostatScheduler {
         } else {
             cal.set(Calendar.MINUTE, nextQuarterMin)
         }
-        return (cal.timeInMillis - nowMillis).coerceAtLeast(5_000L)
+        return cal.timeInMillis
+    }
+
+    fun millisUntilNextQuarterHour(nowMillis: Long = System.currentTimeMillis()): Long =
+        (nextQuarterHourMillis(nowMillis) - nowMillis).coerceAtLeast(5_000L)
+
+    private fun pendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, ThermostatAlarmReceiver::class.java)
+        return PendingIntent.getBroadcast(
+            context,
+            REQ_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     fun schedule(context: Context) {
         val wm = WorkManager.getInstance(context)
         wm.cancelUniqueWork("thermostat_background")
-        val delayMs = millisUntilNextQuarterHour()
+        val triggerAt = nextQuarterHourMillis()
+        val delayMs = (triggerAt - System.currentTimeMillis()).coerceAtLeast(5_000L)
+
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pi = pendingIntent(context)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } else {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            }
+        }
+
         val anfrage = OneTimeWorkRequestBuilder<ThermostatWorker>()
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .setConstraints(
@@ -231,16 +278,14 @@ object ThermostatScheduler {
             )
             .build()
 
-        wm.enqueueUniqueWork(
-            JOB_NAME,
-            ExistingWorkPolicy.REPLACE,
-            anfrage
-        )
+        wm.enqueueUniqueWork(JOB_NAME, ExistingWorkPolicy.REPLACE, anfrage)
     }
 
     fun cancel(context: Context) {
         val wm = WorkManager.getInstance(context)
         wm.cancelUniqueWork("thermostat_background")
         wm.cancelUniqueWork(JOB_NAME)
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(pendingIntent(context))
     }
 }
