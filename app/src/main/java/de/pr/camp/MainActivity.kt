@@ -396,10 +396,10 @@ fun CockpitScreen(
                             if (!ch.pressed) break
                             val dx = ch.position.x - down.position.x
                             val dy = ch.position.y - down.position.y
-                            if (dy > 110f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.6f && down.position.y < 650f) {
+                            if (dy > 75f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.3f && down.position.y < 1500f) {
                                 pulled = true
                                 pullRefreshing = true
-                                scope.launch { refreshTemperature() }
+                                scope.launch { refreshTemperature(); Toast.makeText(context, "Aktualisiert", Toast.LENGTH_SHORT).show() }
                                 break
                             }
                             if (kotlin.math.abs(dx) > 65f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
@@ -450,7 +450,7 @@ fun CockpitScreen(
                                 tempReading = tempReading,
                                 cardBg = cardBg,
                                 defaultAccent = tiles.warmAccent,
-                                onRefreshTemp = { if (config.isTemperatureConfigured && !isRefreshingTemp) scope.launch { refreshTemperature() } }
+                                onRefreshTemp = { if (config.isTemperatureConfigured && !isRefreshingTemp) scope.launch { refreshTemperature(); Toast.makeText(context, "Aktualisiert", Toast.LENGTH_SHORT).show() } }
                             )
                             CustomStatusPill(
                                 slot = 2,
@@ -459,7 +459,7 @@ fun CockpitScreen(
                                 tempReading = tempReading,
                                 cardBg = cardBg,
                                 defaultAccent = SmartThingsVivid.BlueBright,
-                                onRefreshTemp = { if (config.isTemperatureConfigured && !isRefreshingTemp) scope.launch { refreshTemperature() } }
+                                onRefreshTemp = { if (config.isTemperatureConfigured && !isRefreshingTemp) scope.launch { refreshTemperature(); Toast.makeText(context, "Aktualisiert", Toast.LENGTH_SHORT).show() } }
                             )
                             StatusBarPill(
                                 modifier = Modifier.weight(1f),
@@ -511,7 +511,7 @@ fun CockpitScreen(
                                 subColor = textSub,
                                 onClick = {
                                     if (config.isTemperatureConfigured) {
-                                        scope.launch { refreshTemperature() }
+                                        scope.launch { refreshTemperature(); Toast.makeText(context, "Aktualisiert", Toast.LENGTH_SHORT).show() }
                                     } else {
                                         showSettingsDialog = true
                                     }
@@ -612,7 +612,7 @@ fun CockpitScreen(
                                 subColor = textSub,
                                 onClick = {
                                     if (config.isTemperatureConfigured) {
-                                        scope.launch { refreshTemperature() }
+                                        scope.launch { refreshTemperature(); Toast.makeText(context, "Aktualisiert", Toast.LENGTH_SHORT).show() }
                                     } else {
                                         showSettingsDialog = true
                                     }
@@ -1114,7 +1114,7 @@ fun CockpitScreen(
                     CockpitConfigStore.save(context, newConfig)
                     showSettingsDialog = false
                     if (newConfig.isTemperatureConfigured) {
-                        scope.launch { refreshTemperature() }
+                        scope.launch { refreshTemperature(); Toast.makeText(context, "Aktualisiert", Toast.LENGTH_SHORT).show() }
                     }
                 },
                 onTestAction = { slot, binding, draftConfig ->
