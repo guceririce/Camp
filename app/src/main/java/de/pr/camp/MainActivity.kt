@@ -99,7 +99,8 @@ import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); if (intent.getBooleanExtra("open_log", false)) AppNotifier.openLogOnStart = true }
+    override fun onCreate(savedInstanceState: Bundle?) { if (intent?.getBooleanExtra("open_log", false) == true) AppNotifier.openLogOnStart = true
         super.onCreate(savedInstanceState)
         ThermostatScheduler.schedule(this)
         AutomationEngine.scheduleTimeChecks(this)
@@ -425,13 +426,13 @@ fun CockpitScreen(
                 .graphicsLayer { translationY = if (pullRefreshing) 115f else pullOffset }
                 .pointerInput(activeTab) {
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
                         var switched = false
                         var pulled = false
                         while (!switched && !pulled) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val event = awaitPointerEvent(PointerEventPass.Final)
                             val ch = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!ch.pressed) break
+                            if (!ch.pressed || ch.isConsumed) break
                             val dx = ch.position.x - down.position.x
                             val dyCheck = ch.position.y - down.position.y
                             if (dyCheck > 85f && kotlin.math.abs(dyCheck) > kotlin.math.abs(dx) * 1.4f && down.position.y < 1400f && !pullRefreshing) {
