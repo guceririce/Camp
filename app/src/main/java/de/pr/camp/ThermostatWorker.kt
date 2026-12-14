@@ -80,7 +80,7 @@ class ThermostatWorker(
                 AppLog.add(
                     ctx,
                     "Thermostat",
-                    "$modeLabel · $tempText im Zielbereich ($bandText) – keine Aktion",
+                    "$modeLabel · $tempText Zielbereich $bandText – keine Aktion",
                     ok = true
                 )
                 return WorkResult.success()
@@ -142,7 +142,7 @@ class ThermostatWorker(
             ctx = ctx,
             config = config,
             slot = slot,
-            header = "$modeLabel · $grund ($tempText, Ziel $bandText)"
+            header = "$modeLabel · $grund ($tempText, Zielbereich $bandText)"
         )
     }
 
