@@ -427,38 +427,37 @@ fun CockpitScreen(
                 .graphicsLayer { translationY = if (pullRefreshing) 115f else pullOffset }
                 .pointerInput(activeTab) {
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
                         var switched = false
                         var pulled = false
                         while (!switched && !pulled) {
-                            val event = awaitPointerEvent(PointerEventPass.Final)
+                            val event = awaitPointerEvent(PointerEventPass.Main)
                             val ch = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!ch.pressed || ch.isConsumed) break
+                            if (!ch.pressed) break
                             val dx = ch.position.x - down.position.x
-                            val dyCheck = ch.position.y - down.position.y
-                            if (dyCheck > 85f && kotlin.math.abs(dyCheck) > kotlin.math.abs(dx) * 1.4f && down.position.y < 1400f && !pullRefreshing) {
+                            val dy = ch.position.y - down.position.y
+                            if (dy > 95f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.5f && down.position.y < 1400f && !pullRefreshing) {
                                 pulled = true
                                 pullRefreshing = true
+                                ch.consume()
                                 break
                             }
-                            val dy = ch.position.y - down.position.y
-
-                            if (kotlin.math.abs(dx) > 65f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
+                            if (kotlin.math.abs(dx) > 75f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.4f && !ch.isConsumed) {
                                 val order = SmartThingsTab.entries
                                 val cur = order.indexOf(activeTab)
                                 if (dx < 0 && cur < order.lastIndex) {
                                     activeTab = order[cur + 1]
                                     switched = true
+                                    ch.consume()
                                 } else if (dx > 0 && cur > 0) {
                                     activeTab = order[cur - 1]
                                     switched = true
+                                    ch.consume()
                                 }
                             }
                         }
                     }
-                }
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                },
             contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp)
         ) {
             item {
