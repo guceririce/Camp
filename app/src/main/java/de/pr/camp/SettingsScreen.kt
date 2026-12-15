@@ -1,5 +1,9 @@
 package de.pr.camp
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import java.text.SimpleDateFormat
+import java.util.Date
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -210,6 +214,72 @@ fun SettingsScreen(
             )
             OutlinedAction(tr("App-Einstellungen öffnen", "Open app settings")) {
                 openAppSettings(context)
+            }
+        }
+
+        val exportLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json")
+        ) { uri ->
+            if (uri != null) {
+                CampBackupManager.writeToUri(context, uri).onSuccess { cnt ->
+                    android.widget.Toast.makeText(context, (if (en) "Backup saved ($cnt sections)" else "Backup gespeichert ($cnt Bereiche)"), android.widget.Toast.LENGTH_LONG).show()
+                }.onFailure { err ->
+                    android.widget.Toast.makeText(context, "Fehler: ${err.message}", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        val importLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) {
+                CampBackupManager.restoreFromUri(context, uri).onSuccess { cnt ->
+                    android.widget.Toast.makeText(context, (if (en) "Backup restored ($cnt sections) – restart app" else "Backup wiederhergestellt ($cnt Bereiche) – App neu starten"), android.widget.Toast.LENGTH_LONG).show()
+                }.onFailure { err ->
+                    android.widget.Toast.makeText(context, "Fehler: ${err.message}", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        SettingsCard(tr("Backup & Soll-Zustand", "Backup & Factory Preset")) {
+            Text(
+                text = tr(
+                    "Speichert deine aktuellen Einstellungen unsichtbar direkt in der App als festen Soll-Zustand.",
+                    "Saves your current setup invisibly inside the app as your personal restore preset."
+                ),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedAction(tr("Soll-Zustand intern sichern", "Save internal preset")) {
+                CampBackupManager.saveInternal(context).onSuccess { cnt ->
+                    android.widget.Toast.makeText(context, if (en) "Internal preset saved ($cnt sections)" else "Soll-Zustand intern gesichert ($cnt Bereiche)", android.widget.Toast.LENGTH_LONG).show()
+                }.onFailure { err ->
+                    android.widget.Toast.makeText(context, "Fehler: ${err.message}", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            OutlinedAction(tr("Auf Soll-Zustand zurücksetzen", "Restore internal preset")) {
+                CampBackupManager.restoreInternal(context).onSuccess { cnt ->
+                    android.widget.Toast.makeText(context, if (en) "Preset restored ($cnt sections) – restart app" else "Soll-Zustand wiederhergestellt ($cnt Bereiche) – App neu starten", android.widget.Toast.LENGTH_LONG).show()
+                }.onFailure { err ->
+                    android.widget.Toast.makeText(context, "${err.message}", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            OutlinedAction(tr("Backup-Datei speichern", "Save backup file")) {
+                val stamp = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.GERMANY).format(Date())
+                exportLauncher.launch("Camp_Backup_$stamp.json")
+            }
+            OutlinedAction(tr("Backup-Datei laden", "Load backup file")) {
+                importLauncher.launch(arrayOf("application/json", "*/*"))
+            }
+            OutlinedAction(tr("Widget auf Startbildschirm legen", "Pin widget to home screen")) {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    val mgr = context.getSystemService(android.appwidget.AppWidgetManager::class.java)
+                    val provider = android.content.ComponentName(context, CampStatusWidget::class.java)
+                    if (mgr != null && mgr.isRequestPinAppWidgetSupported) {
+                        mgr.requestPinAppWidget(provider, null, null)
+                    } else {
+                        android.widget.Toast.makeText(context, if (en) "Add 'Camp' in launcher widgets" else "Bitte 'Camp' in der Widget-Liste auswählen", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
     }

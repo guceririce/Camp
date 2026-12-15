@@ -48,24 +48,36 @@ class ThermostatWorker(
 
         if (!config.isTemperatureConfigured) return WorkResult.success()
 
-        val messung = SwitchBotClient.fetchDeviceTemperature(
+        var messung = SwitchBotClient.fetchDeviceTemperature(
             token = config.switchBotToken,
             secret = config.switchBotSecret,
             deviceId = config.tempDeviceId,
             deviceName = config.tempDeviceName
         )
+        var attempt = 1
+        while (messung.isFailure && attempt < 3) {
+            kotlinx.coroutines.delay(3500L)
+            attempt++
+            messung = SwitchBotClient.fetchDeviceTemperature(
+                token = config.switchBotToken,
+                secret = config.switchBotSecret,
+                deviceId = config.tempDeviceId,
+                deviceName = config.tempDeviceName
+            )
+        }
         if (messung.isFailure) {
             AppLog.add(
                 ctx,
                 "Thermostat",
-                "Modus $modeLabel -> Messung fehlgeschlagen: ${messung.exceptionOrNull()?.message}",
+                "$modeLabel · Messung fehlgeschlagen (kein DNS/Internet): ${messung.exceptionOrNull()?.message}",
                 ok = false
             )
-            return WorkResult.retry()
+            return WorkResult.success()
         }
 
         val reading = messung.getOrThrow()
         CockpitConfigStore.saveCachedTemperature(ctx, reading)
+        CampStatusWidget.updateAll(ctx)
 
         val temp = reading.temperatureCelsius
         val minT = config.thermostat.minTempCelsius

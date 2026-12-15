@@ -11,6 +11,14 @@ import androidx.work.WorkManager
 
 class ThermostatAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        val enabled = CockpitConfigStore.load(context).thermostat.enabled
+        if (intent?.action == Intent.ACTION_BOOT_COMPLETED || intent?.action == "android.intent.action.QUICKBOOT_POWERON") {
+            if (enabled) {
+                ThermostatScheduler.schedule(context)
+                AutomationEngine.scheduleTimeChecks(context)
+            }
+            return
+        }
         val wm = WorkManager.getInstance(context)
         val immediate = OneTimeWorkRequestBuilder<ThermostatWorker>()
             .setConstraints(
@@ -20,7 +28,7 @@ class ThermostatAlarmReceiver : BroadcastReceiver() {
             )
             .build()
         wm.enqueueUniqueWork("thermostat_immediate_tick", ExistingWorkPolicy.REPLACE, immediate)
-        if (CockpitConfigStore.load(context).thermostat.enabled) {
+        if (enabled) {
             ThermostatScheduler.schedule(context)
         }
     }

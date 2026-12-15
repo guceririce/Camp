@@ -197,6 +197,7 @@ fun CockpitScreen(
     var config by remember { mutableStateOf(CockpitConfigStore.load(context)) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showLog by remember { mutableStateOf(false) }
+    LaunchedEffect(AppNotifier.openLogOnStart) { if (AppNotifier.openLogOnStart) { showLog = true; AppNotifier.openLogOnStart = false } }
     var show3DSheet by remember { mutableStateOf(false) }
     var showSiteProjects by remember { mutableStateOf(false) }
 
