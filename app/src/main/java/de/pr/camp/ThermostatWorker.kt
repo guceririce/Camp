@@ -30,6 +30,7 @@ class ThermostatWorker(
         if (!config.thermostat.enabled) return WorkResult.success()
 
         HomeFence.verifyByCurrentLocation(ctx)
+        checkCookplateIdleProtection(ctx)
         val (mode, isManual) = CampModeStore.current(ctx)
         val modeBase = when (mode.name) { "HOME" -> "Zuhause"; "NIGHT" -> "Nacht"; else -> "Abwesend" }; val modeLabel = "$modeBase (${if (isManual) "Manuell" else "Auto"})" + " • " + (if (isManual) "Manuell" else "Auto")
         val lastSent = ThermostatStateStore.lastSentSlot(ctx)

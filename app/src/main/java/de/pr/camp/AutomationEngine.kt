@@ -230,6 +230,7 @@ class AutomationWorker(
     override suspend fun doWork(): WorkResult {
         AutomationEngine.checkTimeRules(applicationContext)
         checkPowerMeterAlert(applicationContext)
+        checkCookplateIdleProtection(applicationContext)
         return WorkResult.success()
     }
 }
@@ -300,6 +301,65 @@ object HomeFence {
         } else if (isInside != wasInside) {
             AutomationEngine.onGeofence(context, isInside)
         }
+    }
+}
+suspend fun checkCookplateIdleProtection(context: Context) {
+    val config = CockpitConfigStore.load(context)
+    if (!config.isTuyaConfigured) return
+    val cookDev = MyDeviceStore.load(context).firstOrNull { it.name.equals("Cookplate", ignoreCase = true) }
+    val devId = cookDev?.id ?: "bfe8d50fb74c9563627sos"
+    val switchCode = cookDev?.switchCode ?: "switch_1"
+
+    val statusMap = TuyaCloudClient.deviceStatus(
+        region = config.tuyaRegion,
+        clientId = config.tuyaClientId,
+        secret = config.tuyaClientSecret,
+        deviceId = devId
+    ).getOrNull() ?: return
+
+    val isOn = (statusMap[switchCode] as? Boolean) ?: false
+    val prefs = context.getSharedPreferences("camp_cookplate_guard", Context.MODE_PRIVATE)
+    if (!isOn) {
+        if (prefs.contains("idle_since")) prefs.edit { remove("idle_since") }
+        return
+    }
+
+    val rawPower = listOf("cur_power", "cur_power1", "power", "active_power")
+        .firstNotNullOfOrNull { k -> (statusMap[k] as? Number)?.toDouble() } ?: return
+    val specs = TuyaCloudClient.deviceSpecs(
+        region = config.tuyaRegion,
+        clientId = config.tuyaClientId,
+        secret = config.tuyaClientSecret,
+        deviceId = devId
+    ).getOrNull().orEmpty()
+    val scale = listOf("cur_power", "cur_power1", "power", "active_power").firstNotNullOfOrNull { (specs[it] as? Number)?.toInt() } ?: 1
+    var powerW = rawPower
+    repeat(scale) { powerW /= 10.0 }
+    if (scale == 0 && powerW > 5000.0) powerW /= 10.0
+
+    val now = System.currentTimeMillis()
+    if (powerW < 25.0) {
+        val idleSince = prefs.getLong("idle_since", 0L)
+        if (idleSince == 0L) {
+            prefs.edit { putLong("idle_since", now) }
+        } else if (now - idleSince >= 10 * 60 * 1000L) {
+            val res = TuyaCloudClient.switchDevice(
+                region = config.tuyaRegion,
+                clientId = config.tuyaClientId,
+                secret = config.tuyaClientSecret,
+                deviceId = devId,
+                code = switchCode,
+                on = false
+            )
+            if (res.isSuccess) {
+                prefs.edit { remove("idle_since") }
+                val msg = "Cookplate · über 10 Min. Leerlauf (${powerW.toInt()} W < 25 W) → Automatisch ausgeschaltet"
+                AppLog.add(context, "Kochplatte", msg, ok = true)
+                AppNotifier.show(context, "Kochplatten-Schutz", msg)
+            }
+        }
+    } else {
+        if (prefs.contains("idle_since")) prefs.edit { remove("idle_since") }
     }
 }
 private suspend fun checkPowerMeterAlert(context: Context) {
