@@ -29,8 +29,9 @@ class ThermostatWorker(
 
         if (!config.thermostat.enabled) return WorkResult.success()
 
+        HomeFence.verifyByCurrentLocation(ctx)
         val (mode, isManual) = CampModeStore.current(ctx)
-        val modeLabel = when (mode.name) { "HOME" -> "Zuhause"; "NIGHT" -> "Nacht"; else -> "Abwesend" } + " • " + (if (isManual) "Manuell" else "Auto")
+        val modeBase = when (mode.name) { "HOME" -> "Zuhause"; "NIGHT" -> "Nacht"; else -> "Abwesend" }; val modeLabel = "$modeBase (${if (isManual) "Manuell" else "Auto"})" + " • " + (if (isManual) "Manuell" else "Auto")
         val lastSent = ThermostatStateStore.lastSentSlot(ctx)
 
         if (mode != CampMode.NIGHT) {
@@ -92,7 +93,7 @@ class ThermostatWorker(
                 AppLog.add(
                     ctx,
                     "Thermostat",
-                    "$modeLabel · $tempText Zielbereich $bandText – keine Aktion",
+                    "$modeLabel · $tempText · Zielbereich $bandText – keine Aktion",
                     ok = true
                 )
                 return WorkResult.success()
@@ -132,7 +133,7 @@ class ThermostatWorker(
         val tempNotFalling = !prevTemp.isNaN() && temp >= (prevTemp - 0.1)
 
         if (slot == ActionSlot.HEIDENFELD_ON) {
-            val alreadyHeating = (hamaWatts != null && hamaWatts > 300.0) || (lastSent == ActionSlot.HEIDENFELD_ON && tempNotFalling)
+            val alreadyHeating = if (hamaWatts != null) (hamaWatts > 300.0) else (lastSent == ActionSlot.HEIDENFELD_ON && tempNotFalling)
             if (alreadyHeating) {
                 val info = if (hamaWatts != null && hamaWatts > 300.0) "${hamaWatts.toInt()} W aktiv" else "$tempText stabil/steigend"
                 AppLog.add(ctx, "Thermostat", "$modeLabel · Heizung läuft bereits ($info) – kein Schaltbefehl", ok = true)
@@ -149,12 +150,12 @@ class ThermostatWorker(
             }
         }
 
-        val grund = if (slot == ActionSlot.HEIDENFELD_ON) "Heizung eingeschaltet (< $minT °C)" else "Heizung ausgeschaltet (≥ $maxT °C)"
+        val headerText = if (slot == ActionSlot.HEIDENFELD_ON) "$modeLabel · $tempText · Zielbereich $bandText → Heizung eingeschaltet" else "$modeLabel · $tempText · Zielbereich $bandText → Heizung ausgeschaltet"
         return sendSlot(
             ctx = ctx,
             config = config,
             slot = slot,
-            header = "$modeLabel · $grund ($tempText, Zielbereich $bandText)"
+            header = headerText
         )
     }
 

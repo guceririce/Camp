@@ -348,7 +348,7 @@ private fun saveCurrentLocation(context: Context, en: Boolean, onDone: (String) 
                     else "Noch kein Standort. Öffne einmal Google Maps und versuche es erneut."
                 )
             } else {
-                HomeFence.save(context, loc.latitude, loc.longitude, 100f)
+                HomeFence.save(context, loc.latitude, loc.longitude, 200f)
                 val ok = HomeFence.register(context)
                 onDone(
                     if (en) {

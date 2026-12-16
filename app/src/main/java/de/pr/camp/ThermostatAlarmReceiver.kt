@@ -16,6 +16,7 @@ class ThermostatAlarmReceiver : BroadcastReceiver() {
             if (enabled) {
                 ThermostatScheduler.schedule(context)
                 AutomationEngine.scheduleTimeChecks(context)
+            HomeFence.register(context)
             }
             return
         }

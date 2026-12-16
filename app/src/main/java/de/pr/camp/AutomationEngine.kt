@@ -110,6 +110,8 @@ object AutomationEngine {
     }
 
     suspend fun onGeofence(context: Context, enter: Boolean) {
+        context.getSharedPreferences("camp_home", Context.MODE_PRIVATE).edit { putBoolean("last_inside", enter) }
+        AppLog.add(context, "Geofence", if (enter) "Zuhause betreten (Ankunft)" else "Zuhause verlassen (Abfahrt)", ok = true)
         CampModeStore.setAtHome(context, enter)
         val wanted = if (enter) TriggerType.GEOFENCE_ENTER else TriggerType.GEOFENCE_EXIT
         val now = ZonedDateTime.now(ZoneId.systemDefault())
@@ -248,7 +250,7 @@ object HomeFence {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val lat = prefs.getString("lat", null)?.toDoubleOrNull() ?: return null
         val lon = prefs.getString("lon", null)?.toDoubleOrNull() ?: return null
-        return Triple(lat, lon, prefs.getFloat("radius", 100f))
+        return Triple(lat, lon, prefs.getFloat("radius", 200f))
     }
     fun hasLocationPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -275,6 +277,29 @@ object HomeFence {
         )
         LocationServices.getGeofencingClient(context).addGeofences(request, intent)
         return true
+    }
+
+    @SuppressLint("MissingPermission")
+    suspend fun verifyByCurrentLocation(context: Context) {
+        if (!hasLocationPermission(context)) return
+        val (lat, lon, radius) = load(context) ?: return
+        val loc = kotlinx.coroutines.suspendCancellableCoroutine<android.location.Location?> { cont ->
+            LocationServices.getFusedLocationProviderClient(context).lastLocation
+                .addOnSuccessListener { cont.resume(it) {} }
+                .addOnFailureListener { cont.resume(null) {} }
+        } ?: return
+        val results = FloatArray(1)
+        android.location.Location.distanceBetween(loc.latitude, loc.longitude, lat, lon, results)
+        val dist = results[0]
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val hasLast = prefs.contains("last_inside")
+        val wasInside = prefs.getBoolean("last_inside", true)
+        val isInside = dist <= (radius + 35f)
+        if (!hasLast) {
+            prefs.edit { putBoolean("last_inside", isInside) }
+        } else if (isInside != wasInside) {
+            AutomationEngine.onGeofence(context, isInside)
+        }
     }
 }
 private suspend fun checkPowerMeterAlert(context: Context) {

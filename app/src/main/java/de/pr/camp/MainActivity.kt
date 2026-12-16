@@ -347,6 +347,21 @@ fun CockpitScreen(
         val updatedConfig = config.copy(thermostat = transform(config.thermostat))
         config = updatedConfig
         CockpitConfigStore.save(context, updatedConfig)
+        if (updatedConfig.thermostat.enabled) {
+            ThermostatScheduler.schedule(context)
+            val immediate = androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>()
+                .setConstraints(
+                    androidx.work.Constraints.Builder()
+                        .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                        .build()
+                )
+                .build()
+            androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
+                "thermostat_immediate_tick",
+                androidx.work.ExistingWorkPolicy.REPLACE,
+                immediate
+            )
+        }
     }
     LaunchedEffect(config.switchBotToken, config.switchBotSecret, config.tempDeviceId) {
         if (config.isTemperatureConfigured) {
@@ -1485,14 +1500,28 @@ suspend fun executeBinding(
 ): Result<String> {
     return when (binding.type) {
         ActionTargetType.NONE -> Result.failure(IllegalStateException("Nicht eingerichtet"))
-        ActionTargetType.SMARTLIFE_CLOUD_SCENE -> TuyaCloudClient.triggerScene(
-            region = activeConfig.tuyaRegion,
-            clientId = activeConfig.tuyaClientId,
-            secret = activeConfig.tuyaClientSecret,
-            homeId = activeConfig.tuyaHomeId,
-            sceneId = binding.target,
-            isV2Rule = binding.commandOrMethod == "v2"
-        )
+        ActionTargetType.SMARTLIFE_CLOUD_SCENE -> {
+            val first = TuyaCloudClient.triggerScene(
+                region = activeConfig.tuyaRegion,
+                clientId = activeConfig.tuyaClientId,
+                secret = activeConfig.tuyaClientSecret,
+                homeId = activeConfig.tuyaHomeId,
+                sceneId = binding.target,
+                isV2Rule = binding.commandOrMethod == "v2"
+            )
+            if (slot == ActionSlot.HEIDENFELD_ON && first.isSuccess) {
+                kotlinx.coroutines.delay(900L)
+                TuyaCloudClient.triggerScene(
+                    region = activeConfig.tuyaRegion,
+                    clientId = activeConfig.tuyaClientId,
+                    secret = activeConfig.tuyaClientSecret,
+                    homeId = activeConfig.tuyaHomeId,
+                    sceneId = binding.target,
+                    isV2Rule = binding.commandOrMethod == "v2"
+                )
+            }
+            first
+        }
 
         ActionTargetType.WEBHOOK -> SwitchBotClient.sendWebhook(
             url = binding.target, method = binding.commandOrMethod.ifBlank { "POST" })
