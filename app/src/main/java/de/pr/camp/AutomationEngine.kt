@@ -324,24 +324,30 @@ suspend fun checkCookplateIdleProtection(context: Context) {
         return
     }
 
-    val rawPower = listOf("cur_power", "cur_power1", "power", "active_power")
-        .firstNotNullOfOrNull { k -> (statusMap[k] as? Number)?.toDouble() } ?: return
-    val specs = TuyaCloudClient.deviceSpecs(
-        region = config.tuyaRegion,
-        clientId = config.tuyaClientId,
-        secret = config.tuyaClientSecret,
-        deviceId = devId
-    ).getOrNull().orEmpty()
-    val scale = listOf("cur_power", "cur_power1", "power", "active_power").firstNotNullOfOrNull { (specs[it] as? Number)?.toInt() } ?: 1
-    var powerW = rawPower
-    repeat(scale) { powerW /= 10.0 }
-    if (scale == 0 && powerW > 5000.0) powerW /= 10.0
+    val powerEntry = statusMap.entries.firstOrNull { (k, v) ->
+        v is Number && (k.contains("power", ignoreCase = true) || k.equals("va_power", ignoreCase = true))
+    }
+    var powerW: Double? = (powerEntry?.value as? Number)?.toDouble()
+    if (powerW != null && powerEntry != null) {
+        val specs = TuyaCloudClient.deviceSpecs(
+            region = config.tuyaRegion,
+            clientId = config.tuyaClientId,
+            secret = config.tuyaClientSecret,
+            deviceId = devId
+        ).getOrNull().orEmpty()
+        val scale = (specs[powerEntry.key] as? Number)?.toInt() ?: 1
+        repeat(scale) { powerW = powerW!! / 10.0 }
+        if (scale == 0 && powerW!! > 5000.0) powerW = powerW!! / 10.0
+    }
 
     val now = System.currentTimeMillis()
-    if (powerW < 25.0) {
+    val isIdle = (powerW == null) || (powerW!! < 25.0)
+    if (isIdle) {
         val idleSince = prefs.getLong("idle_since", 0L)
         if (idleSince == 0L) {
             prefs.edit { putLong("idle_since", now) }
+            val wInfo = if (powerW != null) "${powerW!!.toInt()} W" else "kein Verbrauch"
+            AppLog.add(context, "Kochplatte", "Cookplate · Leerlauf erkannt ($wInfo) – Auto-Aus in 10 Min.", ok = true)
         } else if (now - idleSince >= 10 * 60 * 1000L) {
             val res = TuyaCloudClient.switchDevice(
                 region = config.tuyaRegion,
@@ -353,7 +359,8 @@ suspend fun checkCookplateIdleProtection(context: Context) {
             )
             if (res.isSuccess) {
                 prefs.edit { remove("idle_since") }
-                val msg = "Cookplate · über 10 Min. Leerlauf (${powerW.toInt()} W < 25 W) → Automatisch ausgeschaltet"
+                val wInfo = if (powerW != null) "${powerW!!.toInt()} W < 25 W" else "10 Min. Timer"
+                val msg = "Cookplate · über 10 Min. Leerlauf ($wInfo) → Automatisch ausgeschaltet"
                 AppLog.add(context, "Kochplatte", msg, ok = true)
                 AppNotifier.show(context, "Kochplatten-Schutz", msg)
             }

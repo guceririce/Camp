@@ -1,12 +1,5 @@
 package de.pr.camp
 
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-
 
 import android.content.Context
 import android.os.Bundle
@@ -16,15 +9,11 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +44,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Thermostat
@@ -78,6 +66,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,7 +76,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -740,60 +732,21 @@ fun CockpitScreen(
                 SmartThingsTab.ROUTINES -> {
                     item {
                         Text(
-                            text = l("Manuelle Routinen", "Manually run routines"),
+                            text = l("Heizung & Zeitfenster", "Heating & schedule"),
                             style = MaterialTheme.typography.titleMedium,
                             color = textMain,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
-                    }
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            VividDeviceCard(
-                                modifier = Modifier.weight(1f),
-                                title = "Heidenfeld on",
-                                status = l("Jetzt starten", "Run now"),
-                                isActive = true,
-                                icon = Icons.Rounded.WbSunny,
-                                accent = tiles.warmAccent,
-                                cardBg = cardBg,
-                                activeCardBg = activeCardBg,
-                                titleColor = textMain,
-                                subColor = textSub,
-                                onClick = { applyAction(ControlActionType.HEIDENFELD_ON) })
-                            VividDeviceCard(
-                                modifier = Modifier.weight(1f),
-                                title = "Heidenfeld off",
-                                status = l("Jetzt starten", "Run now"),
-                                isActive = true,
-                                icon = Icons.Rounded.NightlightRound,
-                                accent = SmartThingsVivid.Violet,
-                                cardBg = cardBg,
-                                activeCardBg = activeCardBg,
-                                titleColor = textMain,
-                                subColor = textSub,
-                                onClick = { applyAction(ControlActionType.HEIDENFELD_OFF) })
-                        }
-                    }
-                    item {
-                        Text(
-                            text = l("Automatische Routinen", "Automatic routines"),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = textMain,
-                            modifier = Modifier.padding(start = 4.dp)
+                            modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 2.dp)
                         )
                     }
                     item {
                         val thermo = config.thermostat
                         Surface(
                             shape = RoundedCornerShape(22.dp),
-                            color = cardBg,
+                            color = if (thermo.enabled) activeCardBg else cardBg,
                             border = BorderStroke(
                                 1.dp,
-                                if (thermo.enabled) SmartThingsVivid.Emerald.copy(alpha = 0.5f)
-                                else tiles.borderOff
+                                if (thermo.enabled) tiles.borderOn
+                                else Color.White.copy(alpha = 0.18f)
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -808,47 +761,40 @@ fun CockpitScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = l(
-                                                "Temperatur-Automatik", "Temperature automation"
-                                            ),
+                                            text = l("Temperatur-Automatik", "Temperature automation"),
                                             style = MaterialTheme.typography.titleMedium,
                                             color = textMain
                                         )
                                         Text(
-                                            text = l(
-                                                "EIN < ", "ON < "
-                                            ) + formatTemp(thermo.minTempCelsius) + l(
-                                                " • AUS > ", " • OFF > "
-                                            ) + formatTemp(thermo.maxTempCelsius),
+                                            text = l("Zielbereich ", "Target range ") +
+                                                formatTemp(thermo.minTempCelsius) + " – " +
+                                                formatTemp(thermo.maxTempCelsius),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (thermo.enabled) SmartThingsVivid.Emerald else textSub
                                         )
                                     }
                                     Switch(
-    checked = thermo.enabled,
-    onCheckedChange = { enabled ->
-        updateThermostat { it.copy(enabled = enabled) }
-        if (enabled) {
-            ThermostatStateStore.clear(context)
-            androidx.work.WorkManager.getInstance(context).enqueue(
-                androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()
-            )
-        } else if (ThermostatStateStore.lastSentSlot(context) == ActionSlot.HEIDENFELD_ON) {
-            ThermostatStateStore.clear(context)
-            applyAction(ControlActionType.HEIDENFELD_OFF)
-        } else if (ThermostatStateStore.lastSentSlot(context) == ActionSlot.HEIDENFELD_ON) {
-            ThermostatStateStore.clear(context)
-            applyAction(ControlActionType.HEIDENFELD_OFF)
-        }
-    },
-    colors = SwitchDefaults.colors(
-        checkedThumbColor = Color.White,
-        checkedTrackColor = SmartThingsVivid.Blue,
-        uncheckedThumbColor = Color.White,
-        uncheckedTrackColor = Color(0xFF475569),
-        uncheckedBorderColor = Color(0xFF94A3B8)
-    )
-)
+                                        checked = thermo.enabled,
+                                        onCheckedChange = { enabled ->
+                                            updateThermostat { it.copy(enabled = enabled) }
+                                            if (enabled) {
+                                                ThermostatStateStore.clear(context)
+                                                androidx.work.WorkManager.getInstance(context).enqueue(
+                                                    androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()
+                                                )
+                                            } else if (ThermostatStateStore.lastSentSlot(context) == ActionSlot.HEIDENFELD_ON) {
+                                                ThermostatStateStore.clear(context)
+                                                applyAction(ControlActionType.HEIDENFELD_OFF)
+                                            }
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.White,
+                                            checkedTrackColor = SmartThingsVivid.Blue,
+                                            uncheckedThumbColor = Color.White,
+                                            uncheckedTrackColor = Color(0xFF475569),
+                                            uncheckedBorderColor = Color(0xFF94A3B8)
+                                        )
+                                    )
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -859,24 +805,16 @@ fun CockpitScreen(
                                         label = l("EIN unter", "ON below"),
                                         valueText = formatTemp(thermo.minTempCelsius),
                                         accent = SmartThingsVivid.BlueBright,
-                                        inner = activeCardBg,
+                                        inner = if (thermo.enabled) cardBg else activeCardBg,
                                         sub = textSub,
                                         onMinus = {
                                             updateThermostat {
-                                                it.copy(
-                                                    minTempCelsius = (it.minTempCelsius - 0.5).coerceAtLeast(
-                                                        0.0
-                                                    )
-                                                )
+                                                it.copy(minTempCelsius = (it.minTempCelsius - 0.5).coerceAtLeast(0.0))
                                             }
                                         },
                                         onPlus = {
                                             updateThermostat {
-                                                it.copy(
-                                                    minTempCelsius = (it.minTempCelsius + 0.5).coerceAtMost(
-                                                        it.maxTempCelsius - 0.5
-                                                    )
-                                                )
+                                                it.copy(minTempCelsius = (it.minTempCelsius + 0.5).coerceAtMost(it.maxTempCelsius - 0.5))
                                             }
                                         }
                                     )
@@ -885,131 +823,126 @@ fun CockpitScreen(
                                         label = l("AUS ab", "OFF from"),
                                         valueText = formatTemp(thermo.maxTempCelsius),
                                         accent = tiles.warmAccent,
-                                        inner = activeCardBg,
+                                        inner = if (thermo.enabled) cardBg else activeCardBg,
                                         sub = textSub,
                                         onMinus = {
                                             updateThermostat {
-                                                it.copy(
-                                                    maxTempCelsius = (it.maxTempCelsius - 0.5).coerceAtLeast(
-                                                        it.minTempCelsius + 0.5
-                                                    )
-                                                )
+                                                it.copy(maxTempCelsius = (it.maxTempCelsius - 0.5).coerceAtLeast(it.minTempCelsius + 0.5))
                                             }
                                         },
                                         onPlus = {
                                             updateThermostat {
-                                                it.copy(
-                                                    maxTempCelsius = (it.maxTempCelsius + 0.5).coerceAtMost(
-                                                        35.0
-                                                    )
-                                                )
+                                                it.copy(maxTempCelsius = (it.maxTempCelsius + 0.5).coerceAtMost(35.0))
                                             }
                                         }
                                     )
                                 }
                                 Row(
-
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     ThresholdStepperCard(
                                         modifier = Modifier.weight(1f),
-                                        label = l("Night ab", "Night from"),
-                                        valueText = String.format(
-                                            Locale.GERMANY,
-                                            "%02d:%02d",
-                                            nightWindow.startHour,
-                                            nightWindow.startMinute
-                                        ),
+                                        label = l("Nacht ab", "Night from"),
+                                        valueText = String.format(Locale.GERMANY, "%02d:%02d", nightWindow.startHour, nightWindow.startMinute),
                                         accent = SmartThingsVivid.Violet,
-                                        inner = activeCardBg,
+                                        inner = if (thermo.enabled) cardBg else activeCardBg,
                                         sub = textSub,
                                         onMinus = {
-                                            val next =
-                                                nightWindow.copy(startHour = (nightWindow.startHour + 23) % 24)
+                                            val next = nightWindow.copy(startHour = (nightWindow.startHour + 23) % 24)
                                             nightWindow = next
                                             CampModeStore.saveNightWindow(context, next)
-                                            modeState = CampModeStore.current(context); if (config.thermostat.enabled) { ThermostatStateStore.clear(context); androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()) }
+                                            modeState = CampModeStore.current(context)
+                                            if (config.thermostat.enabled) {
+                                                ThermostatStateStore.clear(context)
+                                                androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build())
+                                            }
                                         },
                                         onPlus = {
-                                            val next =
-                                                nightWindow.copy(startHour = (nightWindow.startHour + 1) % 24)
+                                            val next = nightWindow.copy(startHour = (nightWindow.startHour + 1) % 24)
                                             nightWindow = next
                                             CampModeStore.saveNightWindow(context, next)
-                                            modeState = CampModeStore.current(context); if (config.thermostat.enabled) { ThermostatStateStore.clear(context); androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()) }
+                                            modeState = CampModeStore.current(context)
+                                            if (config.thermostat.enabled) {
+                                                ThermostatStateStore.clear(context)
+                                                androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build())
+                                            }
                                         }
                                     )
-                                    ThresholdStepperCard(
-                                        modifier = Modifier.weight(1f),
-                                        label = l("Night bis", "Night until"),
-                                        valueText = String.format(
-                                            Locale.GERMANY,
-                                            "%02d:%02d",
-                                            nightWindow.endHour,
-                                            nightWindow.endMinute
-                                        ),
-                                        accent = SmartThingsVivid.Cyan,
-                                        inner = activeCardBg,
-                                        sub = textSub,
-                                        onMinus = {
-                                            val next =
-                                                nightWindow.copy(endHour = (nightWindow.endHour + 23) % 24)
-                                            nightWindow = next
-                                            CampModeStore.saveNightWindow(context, next)
-                                            modeState = CampModeStore.current(context); if (config.thermostat.enabled) { ThermostatStateStore.clear(context); androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()) }
-                                        },
-                                        onPlus = {
-                                            val next =
-                                                nightWindow.copy(endHour = (nightWindow.endHour + 1) % 24)
-                                            nightWindow = next
-                                            CampModeStore.saveNightWindow(context, next)
-                                            modeState = CampModeStore.current(context); if (config.thermostat.enabled) { ThermostatStateStore.clear(context); androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build()) }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-
-
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            VividDeviceCard(
-                                modifier = Modifier.weight(1f),
-                                title = l("Regeln", "Rules"),
-                                status = l("Zeit & Ort", "Time & location"),
-                                isActive = true,
-                                icon = Icons.Outlined.PlayCircleOutline,
-                                accent = SmartThingsVivid.BlueBright,
-                                cardBg = cardBg,
-                                activeCardBg = activeCardBg,
-                                titleColor = textMain,
-                                subColor = textSub,
-                                onClick = onOpenRules
-                            )
-                            VividDeviceCard(
-                                modifier = Modifier.weight(1f),
-                                title = l("Verlauf", "History"),
-                                status = l("Protokoll öffnen", "Open log"),
-                                isActive = true,
-                                icon = Icons.Rounded.Refresh,
-                                accent = SmartThingsVivid.Emerald,
-                                cardBg = cardBg,
-                                activeCardBg = activeCardBg,
-                                titleColor = textMain,
-                                subColor = textSub,
-                                onClick = { showLog = true }
-                            )
-                        }
-                    }
-
-
-                }
-                SmartThingsTab.MENU -> {
+ThresholdStepperCard(
+modifier = Modifier.weight(1f),
+label = l("Nacht bis", "Night until"),
+valueText = String.format(Locale.GERMANY, "%02d:%02d", nightWindow.endHour, nightWindow.endMinute),
+accent = SmartThingsVivid.Cyan,
+inner = if (thermo.enabled) cardBg else activeCardBg,
+sub = textSub,
+onMinus = {
+val next = nightWindow.copy(endHour = (nightWindow.endHour + 23) % 24)
+nightWindow = next
+CampModeStore.saveNightWindow(context, next)
+modeState = CampModeStore.current(context)
+if (config.thermostat.enabled) {
+ThermostatStateStore.clear(context)
+androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build())
+}
+},
+onPlus = {
+val next = nightWindow.copy(endHour = (nightWindow.endHour + 1) % 24)
+nightWindow = next
+CampModeStore.saveNightWindow(context, next)
+modeState = CampModeStore.current(context)
+if (config.thermostat.enabled) {
+ThermostatStateStore.clear(context)
+androidx.work.WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<ThermostatWorker>().build())
+}
+}
+)
+}
+}
+}
+}
+item {
+Text(
+text = l("Regeln & Protokoll", "Rules & history"),
+style = MaterialTheme.typography.titleMedium,
+color = textMain,
+modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp)
+)
+}
+item {
+Row(
+modifier = Modifier.fillMaxWidth(),
+horizontalArrangement = Arrangement.spacedBy(12.dp)
+) {
+VividDeviceCard(
+modifier = Modifier.weight(1f),
+title = l("Regeln", "Rules"),
+status = l("Zeit & Ort", "Time & location"),
+isActive = false,
+icon = Icons.Outlined.PlayCircleOutline,
+accent = SmartThingsVivid.BlueBright,
+cardBg = cardBg,
+activeCardBg = activeCardBg,
+titleColor = textMain,
+subColor = textSub,
+onClick = onOpenRules
+)
+VividDeviceCard(
+modifier = Modifier.weight(1f),
+title = l("Verlauf", "History"),
+status = l("Protokoll öffnen", "Open log"),
+isActive = false,
+icon = Icons.Rounded.Refresh,
+accent = SmartThingsVivid.Emerald,
+cardBg = cardBg,
+activeCardBg = activeCardBg,
+titleColor = textMain,
+subColor = textSub,
+onClick = { showLog = true }
+)
+}
+}
+}                SmartThingsTab.MENU -> {
                     item {
                         VividMenuCard(
                             title = l("Platz-Projekte & Einkauf", "Site projects & shopping"),
@@ -1024,30 +957,6 @@ fun CockpitScreen(
 
 
                     item {
-                        val modeHint = if (isDark) {
-                            l(
-                                "Dunkelmodus aktiv • Tippen für Hellmodus",
-                                "Dark mode active • Tap for light mode"
-                            )
-                        } else {
-                            l(
-                                "Hellmodus aktiv • Tippen für Dunkelmodus",
-                                "Light mode active • Tap for dark mode"
-                            )
-                        }
-                        VividMenuCard(
-                            title = if (isDark) l("Dunkelmodus", "Dark mode") else l(
-                                "Hellmodus", "Light mode"
-                            ),
-                            subtitle = modeHint,
-                            accent = SmartThingsVivid.Cyan,
-                            cardBg = cardBg,
-                            titleColor = textMain,
-                            subColor = textSub,
-                            onClick = onCycleThemeMode
-                        )
-                    }
-                    item {
                         VividMenuCard(
                             title = l("SwitchBot & Tuya Cloud", "SwitchBot & Tuya Cloud"),
                             subtitle = l(
@@ -1059,20 +968,6 @@ fun CockpitScreen(
                             titleColor = textMain,
                             subColor = textSub,
                             onClick = { showSettingsDialog = true })
-                    }
-                    item {
-                        VividMenuCard(
-                            title = l("Regeln & Automationen", "Rules & automations"),
-                            subtitle = l(
-                                "Zeitpläne und Geofence-Aktionen für den Wohnwagen",
-                                "Schedules and geofence actions for your caravan"
-                            ),
-                            accent = tiles.warmAccent,
-                            cardBg = cardBg,
-                            titleColor = textMain,
-                            subColor = textSub,
-                            onClick = onOpenRules
-                        )
                     }
                     item {
                         Text(
