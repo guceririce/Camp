@@ -263,9 +263,7 @@ fun RulesScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            item {
-                HeidenfeldScenesCard()
-            }
+
             if (filtered.isEmpty()) {
                 item {
                     Surface(
@@ -550,7 +548,7 @@ private fun RuleEditorPage(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     visibleSlots.forEach { slot ->
-                        ChipOption(selected = slot in actions, label = slot.titleDe) {
+                        ChipOption(selected = slot in actions, label = (when (slot) { ActionSlot.HEIDENFELD_ON -> "Heizstrahler an"; ActionSlot.HEIDENFELD_OFF -> "Heizstrahler aus"; else -> slot.titleDe })) {
                             actions = if (slot in actions) actions - slot else actions + slot
                         }
                     }
@@ -673,131 +671,6 @@ private fun TimePickerRow(
         }
     }
 }
-@Composable
-private fun HeidenfeldScenesCard() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val tiles = LocalTileTokens.current
-    val en = LocalAppLang.current == "en"
-    fun l(de: String, eng: String): String = if (en) eng else de
-
-    var config by remember { mutableStateOf(CockpitConfigStore.load(context)) }
-    var expanded by remember { mutableStateOf(false) }
-    var scenes by remember { mutableStateOf<List<TuyaScene>>(emptyList()) }
-    var status by remember { mutableStateOf<String?>(null) }
-
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = tiles.cardOff,
-        border = BorderStroke(1.dp, tiles.borderOff),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Heidenfeld IR/RF",
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = l("Smart-Life-Szenen für EIN / AUS", "Smart Life scenes for ON / OFF"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text(
-                    text = if (expanded) "▲" else "▼",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
-                )
-            }
-
-            if (expanded) {
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            status = null
-                            TuyaCloudClient.fetchSmartLifeScenes(
-                                region = config.tuyaRegion,
-                                clientId = config.tuyaClientId,
-                                secret = config.tuyaClientSecret,
-                                uidOrDeviceOrHomeId = config.tuyaUserOrDeviceId.ifBlank { config.tuyaHomeId }
-                            ).onSuccess { res ->
-                                scenes = res.scenes
-                                val updated = config.copy(tuyaHomeId = res.homeId)
-                                config = updated
-                                CockpitConfigStore.save(context, updated)
-                                status = l("${res.scenes.size} Szenen geladen", "${res.scenes.size} scenes loaded")
-                            }.onFailure { err ->
-                                status = err.message
-                            }
-                        }
-                    },
-                    enabled = config.isTuyaConfigured,
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(l("Szenen laden", "Load scenes"), fontSize = 12.sp)
-                }
-
-                listOf(ActionSlot.HEIDENFELD_ON, ActionSlot.HEIDENFELD_OFF).forEach { slot ->
-                    val current = config.actions[slot] ?: ActionBinding()
-                    Text(
-                        text = "${slot.titleDe}: ${current.label.ifBlank { l("nicht belegt", "unset") }}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (scenes.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            scenes.forEach { scene ->
-                                ChipOption(
-                                    selected = current.target == scene.sceneId,
-                                    label = scene.name
-                                ) {
-                                    val binding = ActionBinding(
-                                        type = ActionTargetType.SMARTLIFE_CLOUD_SCENE,
-                                        target = scene.sceneId,
-                                        commandOrMethod = if (scene.isV2Rule) "v2" else "v1",
-                                        label = scene.name
-                                    )
-                                    val updated = config.copy(
-                                        tuyaHomeId = scene.homeId,
-                                        actions = config.actions + (slot to binding)
-                                    )
-                                    config = updated
-                                    CockpitConfigStore.save(context, updated)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                status?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SmartThingsVivid.BlueBright
-                    )
-                }
-            }
-        }
-    }
-}
-
 
 @Composable
 private fun RuleCard(
