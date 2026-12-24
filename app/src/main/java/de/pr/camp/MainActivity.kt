@@ -1404,17 +1404,6 @@ suspend fun executeBinding(
                 sceneId = binding.target,
                 isV2Rule = binding.commandOrMethod == "v2"
             )
-            if (slot == ActionSlot.HEIDENFELD_ON && first.isSuccess) {
-                kotlinx.coroutines.delay(900L)
-                TuyaCloudClient.triggerScene(
-                    region = activeConfig.tuyaRegion,
-                    clientId = activeConfig.tuyaClientId,
-                    secret = activeConfig.tuyaClientSecret,
-                    homeId = activeConfig.tuyaHomeId,
-                    sceneId = binding.target,
-                    isV2Rule = binding.commandOrMethod == "v2"
-                )
-            }
             first
         }
 
