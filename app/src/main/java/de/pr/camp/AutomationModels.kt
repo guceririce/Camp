@@ -35,7 +35,8 @@ data class Rule(
     val endHour: Int? = null,
     val endMinute: Int? = null,
     val startDate: String = "",
-    val endDate: String = ""
+    val endDate: String = "",
+    val exitDistanceMeters: Int? = null
 )
 
 object RuleStore {
@@ -87,6 +88,7 @@ object RuleStore {
 
                 val endHour = if (o.has("endHour") && !o.isNull("endHour")) o.optInt("endHour") else null
                 val endMinute = if (o.has("endMinute") && !o.isNull("endMinute")) o.optInt("endMinute") else null
+                val exitDistanceMeters = if (o.has("exitDistanceMeters") && !o.isNull("exitDistanceMeters")) o.optInt("exitDistanceMeters") else null
 
                 add(
                     Rule(
@@ -103,7 +105,8 @@ object RuleStore {
                         endHour = endHour,
                         endMinute = endMinute,
                         startDate = o.optString("startDate", ""),
-                        endDate = o.optString("endDate", "")
+                        endDate = o.optString("endDate", ""),
+                        exitDistanceMeters = exitDistanceMeters
                     )
                 )
             }
@@ -143,6 +146,7 @@ object RuleStore {
                 .put("deviceActions", devArr)
                 .put("startDate", r.startDate)
                 .put("endDate", r.endDate)
+                if (r.exitDistanceMeters != null) obj.put("exitDistanceMeters", r.exitDistanceMeters)
             if (r.endHour != null && r.endMinute != null) {
                 obj.put("endHour", r.endHour).put("endMinute", r.endMinute)
             }

@@ -66,6 +66,8 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.UUID
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 
 private enum class RuleFilter { ALL, TIME, SUN, GEOFENCE }
 
@@ -331,6 +333,7 @@ private fun RuleEditorPage(
     val sunOffsets = listOf(-30, -15, 0, 15, 30)
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var trigger by remember { mutableStateOf(initial?.trigger ?: TriggerType.TIME) }
+    var exitDistanceText by remember(initial?.id) { mutableStateOf(initial?.exitDistanceMeters?.toString().orEmpty()) }
     var hour by remember { mutableIntStateOf(initial?.hour ?: 18) }
     var minute by remember { mutableIntStateOf(initial?.minute ?: 0) }
     var sunOffset by remember { mutableIntStateOf(initial?.sunOffsetMinutes ?: 0) }
@@ -460,6 +463,23 @@ private fun RuleEditorPage(
                             ChipOption(selected = sunOffset == off, label = lbl) { sunOffset = off }
                         }
                     }
+                }
+                if (trigger == TriggerType.GEOFENCE_EXIT) {
+                    OutlinedTextField(
+                        value = exitDistanceText,
+                        onValueChange = { rawInput ->
+                            exitDistanceText = rawInput.filter { it.isDigit() }.take(5)
+                        },
+                        label = {
+                            Text(
+                                if (en) "Exit distance (m, empty = Home)"
+                                else "Distanz beim Verlassen (m, leer = Standard)"
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
             EditorSection(l("3. Ende, Tage & Datum", "3. End, days & dates")) {
@@ -603,7 +623,8 @@ private fun RuleEditorPage(
                         endHour = if (hasEnd) endHour else null,
                         endMinute = if (hasEnd) endMinute else null,
                         startDate = startDate.trim(),
-                        endDate = endDate.trim()
+                        endDate = endDate.trim(),
+                        exitDistanceMeters = if (trigger == TriggerType.GEOFENCE_EXIT) exitDistanceText.toIntOrNull()?.coerceIn(50, 10000) else null
                     )
                 )
             },

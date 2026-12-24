@@ -51,7 +51,7 @@ object AutomationEngine {
     ): Boolean {
         if (!rule.enabled) return false
         if (now.dayOfWeek !in rule.days) return false
-        if (!inDateRange(rule, now.toLocalDate())) return false
+        if (!AutomationEngine.inDateRange(rule, now.toLocalDate())) return false
         if (lastFired == now.toLocalDate()) return false
 
         val startMin = scheduledMinuteOfDay(rule, now, lat, lon) ?: return false
@@ -64,7 +64,7 @@ object AutomationEngine {
         val em = rule.endMinute ?: return false
         if (!rule.enabled || rule.deviceActions.isEmpty()) return false
         if (now.dayOfWeek !in rule.days) return false
-        if (!inDateRange(rule, now.toLocalDate())) return false
+        if (!AutomationEngine.inDateRange(rule, now.toLocalDate())) return false
         if (lastEnded == now.toLocalDate()) return false
 
         val endMin = eh * 60 + em
@@ -116,7 +116,7 @@ object AutomationEngine {
         val wanted = if (enter) TriggerType.GEOFENCE_ENTER else TriggerType.GEOFENCE_EXIT
         val now = ZonedDateTime.now(ZoneId.systemDefault())
         for (rule in RuleStore.load(context)) {
-            if (rule.enabled && rule.trigger == wanted && now.dayOfWeek in rule.days && inDateRange(rule, now.toLocalDate())) {
+            if (rule.enabled && rule.trigger == wanted && !(wanted == TriggerType.GEOFENCE_EXIT && rule.exitDistanceMeters != null) && now.dayOfWeek in rule.days && AutomationEngine.inDateRange(rule, now.toLocalDate())) {
                 fire(context, rule)
             }
         }
@@ -260,9 +260,15 @@ object HomeFence {
     fun register(context: Context): Boolean {
         if (!hasLocationPermission(context)) return false
         val (lat, lon, radius) = load(context) ?: return false
+        val maxRuleExit = RuleStore.load(context)
+            .asSequence()
+            .filter { it.enabled && it.trigger == TriggerType.GEOFENCE_EXIT }
+            .mapNotNull { it.exitDistanceMeters?.toFloat() }
+            .maxOrNull() ?: 0f
+        val effectiveRadius = maxOf(radius, maxRuleExit).coerceIn(50f, 10000f)
         val geofence = Geofence.Builder()
             .setRequestId(REQUEST_ID)
-            .setCircularRegion(lat, lon, radius)
+            .setCircularRegion(lat, lon, effectiveRadius)
             .setExpirationDuration(Geofence.NEVER_EXPIRE)
             .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT)
             .build()
@@ -296,6 +302,25 @@ object HomeFence {
         val hasLast = prefs.contains("last_inside")
         val wasInside = prefs.getBoolean("last_inside", true)
         val isInside = dist <= (radius + 35f)
+        val exitPrefs = context.getSharedPreferences("camp_exit_dist_fired", Context.MODE_PRIVATE)
+        for (rule in RuleStore.load(context)) {
+            val targetMeters = rule.exitDistanceMeters ?: continue
+            if (!rule.enabled || rule.trigger != TriggerType.GEOFENCE_EXIT) continue
+            val key = "fired_${rule.id}"
+            val alreadyFired = exitPrefs.getBoolean(key, false)
+            val resetMeters = (targetMeters - 25f).coerceAtLeast(10f)
+            if (dist < resetMeters) {
+                if (alreadyFired) exitPrefs.edit { putBoolean(key, false) }
+            } else if (dist >= targetMeters && !alreadyFired) {
+                val now = ZonedDateTime.now(ZoneId.systemDefault())
+                if (now.dayOfWeek in rule.days && AutomationEngine.inDateRange(rule, now.toLocalDate())) {
+                    exitPrefs.edit { putBoolean(key, true) }
+                    AppLog.add(context, "Geofence", "Distanz ${dist.toInt()}m >= ${targetMeters}m (${rule.name})")
+                    AutomationEngine.fire(context, rule)
+                }
+            }
+        }
+
         if (!hasLast) {
             prefs.edit { putBoolean("last_inside", isInside) }
         } else if (isInside != wasInside) {
