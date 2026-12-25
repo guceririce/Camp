@@ -1,4 +1,4 @@
-package de.pr.camp
+﻿package de.pr.camp
 
 import android.content.Context
 import androidx.core.content.edit
@@ -34,6 +34,9 @@ data class Rule(
     val deviceActions: List<DeviceRuleAction> = emptyList(),
     val endHour: Int? = null,
     val endMinute: Int? = null,
+    val geofenceRadiusMeters: Int = 100,
+    val conditionSunrise: Boolean = false,
+    val conditionSunset: Boolean = false,
     val startDate: String = "",
     val endDate: String = "",
     val exitDistanceMeters: Int? = null

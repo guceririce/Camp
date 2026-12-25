@@ -102,7 +102,7 @@ fun RulesScreen(onBack: () -> Unit) {
             onDelete = editing?.let { ed -> { persist(rules.filter { it.id != ed.id }); showEditor = false } },
             onCancel = { showEditor = false }
         )
-        return
+        return return
     }
     BackHandler(onBack = onBack)
 
