@@ -47,7 +47,7 @@ Eine native Android-Anwendung (entwickelt in **Kotlin** und **Jetpack Compose**)
 ## Installation & Build
 1. Repository klonen:
    ```bash
-   git clone https://https://github.com
+   git clone https://github.com/guceririce/Camp.git
    ```
 2. Projekt in **Android Studio** öffnen und API-Zugangsdaten (Tuya, SwitchBot, Gemini) in den App-Einstellungen hinterlegen.
 3. Per Gradle auf einem Android-Gerät installieren:
