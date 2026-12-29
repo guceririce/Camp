@@ -30,6 +30,12 @@ Eine native Android-Anwendung (entwickelt in **Kotlin** und **Jetpack Compose**)
 
 ---
 
+## Screenshots
+
+| 3D-Platzansicht (Außen) | 3D-Schnittansicht (Innen) | Smart-Home-Cockpit |
+| :---: | :---: | :---: |
+| ![3D-Ansicht](docs/screenshots/3d_overview.png) | ![Innenansicht](docs/screenshots/3d_interior.png) | ![Cockpit](docs/screenshots/cockpit.png) |
+
 ## Technologie-Stack
 * **Sprache & UI:** Kotlin, Jetpack Compose, Material 3, Custom 2D/3D Canvas Rendering
 * **Asynchronität & Hintergrunddienste:** Kotlin Coroutines (`async/await`), Android `WorkManager`
@@ -41,7 +47,7 @@ Eine native Android-Anwendung (entwickelt in **Kotlin** und **Jetpack Compose**)
 ## Installation & Build
 1. Repository klonen:
    ```bash
-   git clone https://github.com
+   git clone https://https://github.com
    ```
 2. Projekt in **Android Studio** öffnen und API-Zugangsdaten (Tuya, SwitchBot, Gemini) in den App-Einstellungen hinterlegen.
 3. Per Gradle auf einem Android-Gerät installieren:
